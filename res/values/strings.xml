@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">KaiTube</string>
+    <string name="splash_tagline">Everything you watch. Nothing you don\'t.</string>
+    <string name="splash_version">v1.0 · no account required</string>
+    <string name="welcome_eyebrow">A YOUTUBE CLIENT, STRIPPED BACK</string>
+    <string name="welcome_title">Watch everything.\nCarry nothing.</string>
+    <string name="welcome_lede">A full YouTube experience — feed, channels, playlists, comments, downloads and a player with every control — built for people who just want the video.</string>
+    <string name="get_started">Get started</string>
+    <string name="interests_title">What do you actually watch?</string>
+    <string name="interests_lede">Pick a few. Your home feed is built from these on this device — no profile, no cloud.</string>
+    <string name="offline_title">You\'re offline</string>
+    <string name="offline_desc">The feed needs a connection. Your downloads don\'t — saved videos are ready to play.</string>
+</resources>

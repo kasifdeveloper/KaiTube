@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Left layered Play back-wing (semi-opaque for Material You depth) -->
+    <path
+        android:fillColor="#99FFFFFF"
+        android:pathData="M38.2,37.8 C38.2,31.6 44.8,28.1 50.1,31.2 L54.6,33.9 C50.5,33.6 47.2,36.8 47.2,41.2 L47.2,55.2 C47.2,59.6 50.5,62.8 54.6,62.5 L50.1,65.2 C44.8,68.3 38.2,64.8 38.2,58.6 Z" />
+
+    <!-- Right front Play triangle (solid monochrome foreground) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M49.2,40.4 C49.2,36.6 53.3,34.2 56.6,36.1 L71.2,44.6 C74.5,46.5 74.5,51.1 71.2,53.0 L56.6,61.5 C53.3,63.4 49.2,61.0 49.2,57.2 Z" />
+
+    <!-- Scrubber bar left active segment -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M31.0,71.4 L49.6,71.4 L49.6,74.8 L31.0,74.8 C30.0,74.8 29.2,74.0 29.2,73.1 C29.2,72.2 30.0,71.4 31.0,71.4 Z" />
+
+    <!-- Scrubber bar right inactive track -->
+    <path
+        android:fillColor="#66FFFFFF"
+        android:pathData="M59.4,71.4 L77.0,71.4 C78.0,71.4 78.8,72.2 78.8,73.1 C78.8,74.0 78.0,74.8 77.0,74.8 L59.4,74.8 Z" />
+
+    <!-- Scrubber circular thumb -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54.5,69.5 A3.6,3.6 0 1,1 54.49,69.5 Z" />
+</vector>
