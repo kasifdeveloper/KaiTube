@@ -211,7 +211,7 @@ public final class PlayerEngine {
                 .setBufferDurationsMs(
                         15000, // minBufferMs
                         50000, // maxBufferMs
-                        600,   // bufferForPlaybackMs (instant <600ms start!)
+                        900,   // bufferForPlaybackMs (fast start + eliminates 1s boundary micro-hitch)
                         1500   // bufferForPlaybackAfterRebufferMs
                 )
                 .setBackBuffer(120000, true) // 120s back-buffer for instant backward seek
@@ -457,6 +457,68 @@ public final class PlayerEngine {
         notifyAllListeners();
     }
 
+    private final java.util.concurrent.ExecutorService prewarmPool =
+            java.util.concurrent.Executors.newFixedThreadPool(2);
+    private volatile String lastPrewarmedVideoId = "";
+
+    /**
+     * Touch-down fast pre-warm: warms googlevideo.com TLS connection and caches the first 256KB
+     * of video + 64KB of audio directly into SimpleCache ONLY for the exact video the user touched.
+     */
+    public void prewarmCachedStream(final KaiTubeModels.StreamDetails details) {
+        if (details == null || details.video == null || details.video.isLive) return;
+        String vid = details.video.id != null ? details.video.id : "";
+        if (vid.isEmpty() || vid.equals(lastPrewarmedVideoId)) return;
+        final KaiTubeModels.StreamFormat fmt = pickBestFormat(details, ThemeManager.defaultQualityHeight(appCtx));
+        if (fmt == null || fmt.url == null || fmt.url.isEmpty() || "m3u8".equalsIgnoreCase(fmt.ext)) return;
+        lastPrewarmedVideoId = vid;
+        final String vUrl = fmt.url;
+        final String aUrl = (fmt.audioUrl != null && !fmt.audioUrl.isEmpty())
+                ? fmt.audioUrl : details.bestAudioUrl;
+        prewarmPool.execute(new Runnable() {
+            @Override
+            public void run() {
+                prewarmRange(vUrl, 256L * 1024L);
+            }
+        });
+        if (aUrl != null && !aUrl.isEmpty() && !aUrl.equals(vUrl)) {
+            prewarmPool.execute(new Runnable() {
+                @Override
+                public void run() {
+                    prewarmRange(aUrl, 64L * 1024L);
+                }
+            });
+        }
+    }
+
+    private void prewarmRange(String url, long bytes) {
+        DataSource ds = null;
+        try {
+            ds = getSingletonStreamFactory().createDataSource();
+            DataSpec spec = new DataSpec.Builder()
+                    .setUri(Uri.parse(url))
+                    .setPosition(0L)
+                    .setLength(bytes)
+                    .build();
+            ds.open(spec);
+            byte[] buf = new byte[16384];
+            long total = 0L;
+            while (total < bytes) {
+                int r = ds.read(buf, 0, (int) Math.min(buf.length, bytes - total));
+                if (r == C.RESULT_END_OF_INPUT || r <= 0) break;
+                total += r;
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (ds != null) {
+                try {
+                    ds.close();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
     private DataSource.Factory singletonStreamFactory;
 
     private synchronized DataSource.Factory getSingletonStreamFactory() {
@@ -506,7 +568,10 @@ public final class PlayerEngine {
         this.currentFormat = format;
 
         boolean isLiveHls = details.video.isLive && details.hlsUrl != null && !details.hlsUrl.isEmpty();
-        DataSource.Factory streamFactory = isLiveHls ? createStreamingDataSourceFactory(true) : getSingletonStreamFactory();
+        boolean isVodHls = format != null && "m3u8".equalsIgnoreCase(format.ext)
+                && format.url != null && !format.url.isEmpty();
+        DataSource.Factory streamFactory = (isLiveHls || isVodHls)
+                ? createStreamingDataSourceFactory(true) : getSingletonStreamFactory();
 
         DefaultMediaSourceFactory msFactory = new DefaultMediaSourceFactory(streamFactory);
         MediaSource source;
@@ -515,6 +580,15 @@ public final class PlayerEngine {
         } else if (isLiveHls) {
             source = new HlsMediaSource.Factory(streamFactory)
                     .createMediaSource(MediaItem.fromUri(Uri.parse(details.hlsUrl)));
+        } else if (isVodHls) {
+            HlsMediaSource.Factory hlsFactory = new HlsMediaSource.Factory(streamFactory);
+            MediaSource videoHls = hlsFactory.createMediaSource(MediaItem.fromUri(Uri.parse(format.url)));
+            if (format.audioUrl != null && !format.audioUrl.isEmpty()) {
+                MediaSource audioHls = hlsFactory.createMediaSource(MediaItem.fromUri(Uri.parse(format.audioUrl)));
+                source = new MergingMediaSource(true, true, videoHls, audioHls);
+            } else {
+                source = videoHls;
+            }
         } else if (format != null && !format.audioOnly && format.audioUrl != null && !format.audioUrl.isEmpty()) {
             MediaSource videoSrc = msFactory.createMediaSource(MediaItem.fromUri(Uri.parse(format.url)));
             MediaSource audioSrc = msFactory.createMediaSource(MediaItem.fromUri(Uri.parse(format.audioUrl)));
@@ -808,6 +882,12 @@ public final class PlayerEngine {
      */
     private static final class YouTubeHttpDataSource extends BaseDataSource {
         private static final String USER_AGENT = OkHttpDownloader.MOBILE_USER_AGENT;
+        private static final String VISIONOS_USER_AGENT =
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
+        private static final String IOS_USER_AGENT =
+                "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)";
+        private static final String ANDROID_VR_USER_AGENT =
+                "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
         private static final AtomicInteger RN_COUNTER = new AtomicInteger(1);
 
         private final OkHttpClient client;
@@ -833,11 +913,19 @@ public final class PlayerEngine {
                 targetUrl = targetUrl.contains("?") ? (targetUrl + "&rn=" + count) : (targetUrl + "?rn=" + count);
             }
 
+            boolean isVisionOsUrl = targetUrl.contains("c=VISIONOS");
+            boolean isIosUrl = !isVisionOsUrl && (targetUrl.contains("c=IOS") || targetUrl.contains("manifest.googlevideo.com"));
+            boolean isVrUrl = !isVisionOsUrl && targetUrl.contains("c=ANDROID_VR");
+            String effectiveUa = isVisionOsUrl ? VISIONOS_USER_AGENT
+                    : (isIosUrl ? IOS_USER_AGENT : (isVrUrl ? ANDROID_VR_USER_AGENT : USER_AGENT));
             Request.Builder rb = new Request.Builder()
                     .url(targetUrl)
-                    .header("User-Agent", USER_AGENT)
+                    .header("User-Agent", effectiveUa)
                     .header("Accept-Language", "en-US,en;q=0.9");
-            if (targetUrl.contains("youtube.com") || targetUrl.contains("googlevideo.com")) {
+            if (isVisionOsUrl) {
+                rb.header("Origin", "https://www.youtube.com");
+                rb.header("Referer", "https://www.youtube.com/");
+            } else if (!isIosUrl && !isVrUrl && (targetUrl.contains("youtube.com") || targetUrl.contains("googlevideo.com"))) {
                 rb.header("Cookie", OkHttpDownloader.CONSENT_COOKIE);
             }
 

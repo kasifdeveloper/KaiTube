@@ -435,10 +435,22 @@ public class PlayerActivity extends Activity {
         root.addView(watchPageScroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        // Endless scroll for Up Next related videos
+        // Endless scroll + 350ms scroll-stop visible prefetch for Up Next related videos
         watchPageScroll.setOnScrollChangeListener(new View.OnScrollChangeListener() {
             @Override
             public void onScrollChange(View v, int scrollX, int scrollY, int oldScrollX, int oldScrollY) {
+                if (relatedListContainer != null) {
+                    if (pendingRelatedPrefetch != null) uiHandler.removeCallbacks(pendingRelatedPrefetch);
+                    pendingRelatedPrefetch = new Runnable() {
+                        @Override
+                        public void run() {
+                            if (isFinishing() || YouTubeRepository.isPrefetchPaused()) return;
+                            List<KaiTubeModels.VideoItem> vis = UiKit.collectVisibleVideos(relatedListContainer, 3);
+                            if (!vis.isEmpty()) YouTubeRepository.prefetchViewport(vis);
+                        }
+                    };
+                    uiHandler.postDelayed(pendingRelatedPrefetch, 200L);
+                }
                 if (loadingMoreRelated || relatedPage == null || relatedListContainer == null) return;
                 int contentH = watchPageBody.getHeight();
                 int viewH = watchPageScroll.getHeight();
@@ -1263,7 +1275,13 @@ public class PlayerActivity extends Activity {
                     public void run() {
                         if (!isFinishing()) renderFullWatchPage(detRef);
                     }
-                }, 60L);
+                }, 240L);
+                uiHandler.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        YouTubeRepository.resumePrefetchAfterActiveLoad();
+                    }
+                }, 2200L);
                 scheduleDelayedRelatedPrefetch(cachedDet.related);
                 RecommendationEngine.harvestRelatedPool(PlayerActivity.this, cachedDet.related);
                 return;
@@ -1319,10 +1337,12 @@ public class PlayerActivity extends Activity {
             }
         };
         // Wait 4.5s so active video fills its initial buffer with 100% uncontested bandwidth!
-        uiHandler.postDelayed(pendingRelatedPrefetch, 4500L);
+        uiHandler.postDelayed(pendingRelatedPrefetch, 2500L);
     }
 
     private void loadStreams(final String videoUrl) {
+        // Pause background prefetch so 100% network bandwidth goes to the tapped video
+        YouTubeRepository.pausePrefetchForActiveLoad(6000L);
         // Single coalesced stream resolution path (joins ACTION_DOWN / viewport prefetch in 0ms,
         // plays verified WebM VP9 + Opus streams cleanly ONCE with zero 403 retry spin or double-play pause).
         YouTubeRepository.fetchVideoDetails(videoUrl, new YouTubeRepository.Callback<KaiTubeModels.StreamDetails>() {
@@ -1354,13 +1374,21 @@ public class PlayerActivity extends Activity {
                     public void run() {
                         if (!isFinishing()) renderFullWatchPage(detFinal);
                     }
-                }, 80L);
+                }, 240L);
+                // Resume background prefetch 2.2s after playback starts so initial ExoPlayer burst stays uncontested
+                uiHandler.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        YouTubeRepository.resumePrefetchAfterActiveLoad();
+                    }
+                }, 2200L);
                 scheduleDelayedRelatedPrefetch(details.related);
                 RecommendationEngine.harvestRelatedPool(PlayerActivity.this, details.related);
             }
 
             @Override
             public void onError(final String message) {
+                YouTubeRepository.resumePrefetchAfterActiveLoad();
                 if (isFinishing()) return;
                 Toast.makeText(PlayerActivity.this, "Stream error: " + message, Toast.LENGTH_LONG).show();
                 if (videoItem != null) {
@@ -1980,7 +2008,9 @@ public class PlayerActivity extends Activity {
             @Override
             public void build(LinearLayout body, final Dialog dialog) {
                 for (final KaiTubeModels.StreamFormat f : streamDetails.formats) {
-                    String sub = f.audioOnly ? "M4A audio stream" : (f.audioUrl.isEmpty() ? "Progressive MP4" : "DASH HD + Audio");
+                    String sub = f.audioOnly ? "M4A audio stream"
+                            : ("m3u8".equalsIgnoreCase(f.ext) ? "HLS HD stream"
+                            : (f.audioUrl.isEmpty() ? "Progressive MP4" : "DASH HD + Audio"));
                     boolean sel = f.label.equalsIgnoreCase(currentQ);
                     body.addView(UiKit.sheetRow(PlayerActivity.this,
                             f.audioOnly ? R.drawable.ic_audio : R.drawable.ic_settings,

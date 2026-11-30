@@ -28,6 +28,7 @@ import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.TextureView;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewConfiguration;
 import android.view.animation.PathInterpolator;
 import android.view.ViewOutlineProvider;
@@ -135,7 +136,28 @@ public class MainActivity extends Activity {
     private int searchGeneration = 0;
     private String selectedSearchFilter = "All";
     private final List<KaiTubeModels.VideoItem> cachedSearchItems = new ArrayList<>();
+    private final List<KaiTubeModels.ChannelData> cachedSearchChannels = new ArrayList<>();
     private LinearLayout activeSearchResultsBox;
+    private LinearLayout activeSearchFooter;
+    private Runnable pendingViewportPrefetch;
+
+    private void scheduleViewportPrefetch(final ViewGroup container) {
+        if (container == null) return;
+        if (pendingViewportPrefetch != null) {
+            mainHandler.removeCallbacks(pendingViewportPrefetch);
+        }
+        pendingViewportPrefetch = new Runnable() {
+            @Override
+            public void run() {
+                if (isFinishing() || YouTubeRepository.isPrefetchPaused()) return;
+                List<KaiTubeModels.VideoItem> visible = UiKit.collectVisibleVideos(container, 3);
+                if (!visible.isEmpty()) {
+                    YouTubeRepository.prefetchViewport(visible);
+                }
+            }
+        };
+        mainHandler.postDelayed(pendingViewportPrefetch, 200L);
+    }
 
     private final VideoCardBuilder.VideoActions videoActions = new VideoCardBuilder.VideoActions() {
         @Override
@@ -801,6 +823,7 @@ public class MainActivity extends Activity {
             @Override
             public void onScrollChange(View v, int scrollX, int scrollY, int oldScrollX, int oldScrollY) {
                 savedHomeScrollY = scrollY;
+                scheduleViewportPrefetch(feedContainer);
                 if (homeLoadingMore || homeFeedPage == null) return;
                 int contentH = scrollInner.getHeight();
                 int viewH = scroll.getHeight();
@@ -1085,6 +1108,12 @@ public class MainActivity extends Activity {
             public void run() {
                 YouTubeRepository.invalidateSubscriptionsCache();
                 renderSubsRailAndFeed(rail, filterRow, subs, subFeed, sv);
+            }
+        });
+        sv.setOnScrollChangeListener(new View.OnScrollChangeListener() {
+            @Override
+            public void onScrollChange(View v, int scrollX, int scrollY, int oldScrollX, int oldScrollY) {
+                scheduleViewportPrefetch(subFeed);
             }
         });
         page.addView(sv, new LinearLayout.LayoutParams(
@@ -1768,6 +1797,7 @@ public class MainActivity extends Activity {
 
         final LinearLayout searchFooter = buildLoadMoreFooter();
         searchFooter.setVisibility(View.GONE);
+        activeSearchFooter = searchFooter;
         scrollInner.addView(searchFooter);
         sv.addView(scrollInner);
 
@@ -1777,6 +1807,8 @@ public class MainActivity extends Activity {
                     public void run() {
                         input.setText("");
                         searchFeedPage = null;
+                        cachedSearchItems.clear();
+                        cachedSearchChannels.clear();
                         searchFooter.setVisibility(View.GONE);
                         showRecentSearches(resultsBox, input, searchFooter);
                     }
@@ -1802,6 +1834,7 @@ public class MainActivity extends Activity {
         sv.setOnScrollChangeListener(new View.OnScrollChangeListener() {
             @Override
             public void onScrollChange(View v, int scrollX, int scrollY, int oldScrollX, int oldScrollY) {
+                scheduleViewportPrefetch(resultsBox);
                 if (searchLoadingMore || searchFeedPage == null) return;
                 int contentH = scrollInner.getHeight();
                 int viewH = sv.getHeight();
@@ -1928,6 +1961,8 @@ public class MainActivity extends Activity {
         final int gen = ++searchGeneration;
         searchFeedPage = null;
         searchSeenIds.clear();
+        cachedSearchItems.clear();
+        cachedSearchChannels.clear();
         searchLoadingMore = true;
         searchFooter.setVisibility(View.GONE);
         if (!ThemeManager.isIncognito(this)) {
@@ -1951,12 +1986,14 @@ public class MainActivity extends Activity {
                 searchLoadingMore = false;
                 searchFeedPage = page;
                 box.removeAllViews();
-                if (page.items.isEmpty()) {
+                if (page.items.isEmpty() && page.channels.isEmpty()) {
                     box.addView(buildEmptyState("No results for \"" + query + "\"",
                             "Try different keywords.", null, null));
                     return;
                 }
                 cachedSearchItems.clear();
+                cachedSearchChannels.clear();
+                cachedSearchChannels.addAll(page.channels);
                 for (KaiTubeModels.VideoItem item : page.items) {
                     if (searchSeenIds.add(item.id)) {
                         cachedSearchItems.add(item);
@@ -1975,18 +2012,24 @@ public class MainActivity extends Activity {
         });
     }
 
+    private boolean hasMoreSearchPages(KaiTubeModels.FeedPage page) {
+        if (page == null || page.exhausted) return false;
+        return page.nextPage != null
+                || (page.topicSuggestions != null && page.topicSuggestionIndex < page.topicSuggestions.size());
+    }
+
     private void loadNextSearchPage(final LinearLayout box, final LinearLayout searchFooter) {
-        if (searchLoadingMore || searchFeedPage == null) return;
+        if (searchLoadingMore || !hasMoreSearchPages(searchFeedPage)) return;
         final int gen = searchGeneration;
         searchLoadingMore = true;
-        searchFooter.setVisibility(View.VISIBLE);
+        if (searchFooter != null) searchFooter.setVisibility(View.VISIBLE);
 
         YouTubeRepository.fetchNextPage(searchFeedPage, searchSeenIds, new YouTubeRepository.Callback<KaiTubeModels.FeedPage>() {
             @Override
             public void onSuccess(KaiTubeModels.FeedPage next) {
                 if (gen != searchGeneration) return;
                 searchLoadingMore = false;
-                searchFooter.setVisibility(View.GONE);
+                if (searchFooter != null) searchFooter.setVisibility(View.GONE);
                 searchFeedPage = next;
                 List<KaiTubeModels.VideoItem> newlyAdded = new ArrayList<>();
                 for (KaiTubeModels.VideoItem item : next.items) {
@@ -2001,7 +2044,7 @@ public class MainActivity extends Activity {
                     renderFilteredSearchResults(box);
                 } else {
                     for (KaiTubeModels.VideoItem v : newlyAdded) {
-                        box.addView(VideoCardBuilder.compactRow(MainActivity.this, v, 0, videoActions));
+                        box.addView(VideoCardBuilder.feedCard(MainActivity.this, v, videoActions));
                     }
                 }
             }
@@ -2010,7 +2053,7 @@ public class MainActivity extends Activity {
             public void onError(String message) {
                 if (gen != searchGeneration) return;
                 searchLoadingMore = false;
-                searchFooter.setVisibility(View.GONE);
+                if (searchFooter != null) searchFooter.setVisibility(View.GONE);
             }
         });
     }
@@ -2057,14 +2100,36 @@ public class MainActivity extends Activity {
                 }
             });
         }
-        if (list.isEmpty()) {
+        if ("All".equals(selectedSearchFilter) && !cachedSearchChannels.isEmpty()) {
+            for (final KaiTubeModels.ChannelData ch : cachedSearchChannels) {
+                box.addView(VideoCardBuilder.channelSearchCard(this, ch, new Runnable() {
+                    @Override
+                    public void run() {
+                        VideoCardBuilder.openChannel(MainActivity.this, ch.url, ch.name);
+                    }
+                }));
+            }
+        }
+        if (list.isEmpty() && (!"All".equals(selectedSearchFilter) || cachedSearchChannels.isEmpty())) {
             box.addView(buildEmptyState("No matching results", "Switch filter back to All.", null, null));
             return;
         }
         for (KaiTubeModels.VideoItem v : list) {
-            box.addView(VideoCardBuilder.compactRow(this, v, 0, videoActions));
+            box.addView(VideoCardBuilder.feedCard(this, v, videoActions));
         }
         YouTubeRepository.prefetchViewport(list);
+        if (hasMoreSearchPages(searchFeedPage) && !searchLoadingMore) {
+            box.post(new Runnable() {
+                @Override
+                public void run() {
+                    View p1 = (View) box.getParent();
+                    View p2 = p1 != null ? (View) p1.getParent() : null;
+                    if (p1 != null && p2 != null && p2.getHeight() > 0 && p1.getHeight() <= p2.getHeight()) {
+                        loadNextSearchPage(box, activeSearchFooter);
+                    }
+                }
+            });
+        }
     }
 
     // ==================== TAB 4: LIBRARY ====================

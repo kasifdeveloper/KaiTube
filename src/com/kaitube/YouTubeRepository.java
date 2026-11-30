@@ -20,6 +20,7 @@ import org.schabi.newpipe.extractor.NewPipe;
 import org.schabi.newpipe.extractor.Page;
 import org.schabi.newpipe.extractor.ServiceList;
 import org.schabi.newpipe.extractor.channel.ChannelInfo;
+import org.schabi.newpipe.extractor.channel.ChannelInfoItem;
 import org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo;
 import org.schabi.newpipe.extractor.channel.tabs.ChannelTabs;
 import org.schabi.newpipe.extractor.comments.CommentsInfo;
@@ -30,6 +31,7 @@ import org.schabi.newpipe.extractor.localization.ContentCountry;
 import org.schabi.newpipe.extractor.localization.Localization;
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo;
 import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem;
+import org.schabi.newpipe.extractor.search.SearchExtractor;
 import org.schabi.newpipe.extractor.search.SearchInfo;
 import org.schabi.newpipe.extractor.stream.AudioStream;
 import org.schabi.newpipe.extractor.stream.AudioTrackType;
@@ -71,6 +73,7 @@ public final class YouTubeRepository {
 
     private static final ExecutorService POOL = Executors.newFixedThreadPool(6);
     private static final ExecutorService PREFETCH_POOL = Executors.newFixedThreadPool(2);
+    private static volatile long prefetchPausedUntilMs = 0L;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static volatile boolean initialized = false;
     private static OkHttpDownloader downloader;
@@ -464,11 +467,58 @@ public final class YouTubeRepository {
     }
 
     private static KaiTubeModels.FeedPage buildDiverseFeedSync(List<String> seeds) throws Exception {
-        // Single-request Home load (prevents burst rate-limiting on shared mobile IPs)
-        String seedQuery = (seeds != null && !seeds.isEmpty()) ? seeds.get(0) : DIVERSE_ALL_TOPICS[0];
-        KaiTubeModels.FeedPage page = runSearchPageSync(seedQuery, "All", false, 0);
-        page.fallbackStep = 1;
-        return page;
+        List<String> activeSeeds = new ArrayList<>();
+        if (seeds != null) {
+            for (String s : seeds) {
+                if (activeSeeds.size() >= 3) break;
+                if (s != null && !s.trim().isEmpty()) activeSeeds.add(s.trim());
+            }
+        }
+        if (activeSeeds.isEmpty()) activeSeeds.add(DIVERSE_ALL_TOPICS[0]);
+
+        List<java.util.concurrent.Future<KaiTubeModels.FeedPage>> futures = new ArrayList<>();
+        for (final String q : activeSeeds) {
+            futures.add(POOL.submit(new java.util.concurrent.Callable<KaiTubeModels.FeedPage>() {
+                @Override
+                public KaiTubeModels.FeedPage call() {
+                    try {
+                        return runSearchPageSync(q, "All", false, 0);
+                    } catch (Throwable ignored) {
+                        return null;
+                    }
+                }
+            }));
+        }
+
+        KaiTubeModels.FeedPage combined = new KaiTubeModels.FeedPage();
+        combined.query = activeSeeds.get(0);
+        combined.chip = "All";
+        combined.allowLive = false;
+        combined.fallbackStep = 1;
+        Set<String> seenIds = new HashSet<>();
+
+        for (java.util.concurrent.Future<KaiTubeModels.FeedPage> fut : futures) {
+            try {
+                KaiTubeModels.FeedPage part = fut.get();
+                if (part == null) continue;
+                if (combined.nextPage == null && part.nextPage != null) {
+                    combined.nextPage = part.nextPage;
+                    combined.query = part.query;
+                }
+                for (KaiTubeModels.VideoItem item : part.items) {
+                    if (item != null && item.id != null && seenIds.add(item.id)) {
+                        combined.items.add(item);
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (combined.items.isEmpty()) {
+            KaiTubeModels.FeedPage fallback = runSearchPageSync(DIVERSE_ALL_TOPICS[0], "All", false, 0);
+            fallback.fallbackStep = 1;
+            return fallback;
+        }
+        return combined;
     }
 
     /**
@@ -561,11 +611,71 @@ public final class YouTubeRepository {
                     init();
                     KaiTubeModels.FeedPage result = new KaiTubeModels.FeedPage();
                     result.query = current.query;
+                    result.originalQuery = (current.originalQuery != null && !current.originalQuery.isEmpty())
+                            ? current.originalQuery : current.query;
                     result.chip = current.chip;
                     result.allowLive = current.allowLive;
                     result.fallbackStep = current.fallbackStep;
+                    if (current.topicSuggestions != null && !current.topicSuggestions.isEmpty()) {
+                        result.topicSuggestions.addAll(current.topicSuggestions);
+                    }
+                    result.topicSuggestionIndex = current.topicSuggestionIndex;
 
-                    if (current.nextPage instanceof Page && current.query != null && !current.query.isEmpty()) {
+                    boolean isSearchMode = "Search".equalsIgnoreCase(current.chip);
+                    if (isSearchMode) {
+                        Set<String> localSeen = new HashSet<>();
+                        if (seenIds != null) localSeen.addAll(seenIds);
+
+                        if (current.nextPage instanceof Page && current.query != null && !current.query.isEmpty()) {
+                            List<String> activeFilter = (result.topicSuggestionIndex == 0)
+                                    ? Collections.singletonList("all")
+                                    : Collections.singletonList("videos");
+                            SearchExtractor extractor = ServiceList.YouTube.getSearchExtractor(
+                                    current.query, activeFilter, "");
+                            Page cursor = (Page) current.nextPage;
+                            int hops = 0;
+                            while (cursor != null && result.items.size() < 14 && hops < 4) {
+                                try {
+                                    ListExtractor.InfoItemsPage<InfoItem> nextPage = extractor.getPage(cursor);
+                                    collectStreams(nextPage.getItems(), true, localSeen, result.items);
+                                    for (KaiTubeModels.VideoItem v : result.items) localSeen.add(v.id);
+                                    cursor = nextPage.hasNextPage() ? nextPage.getNextPage() : null;
+                                } catch (Throwable ignored) {
+                                    cursor = null;
+                                }
+                                hops++;
+                            }
+                            result.nextPage = cursor;
+                        }
+
+                        if (result.items.size() < 10 && result.nextPage == null
+                                && result.originalQuery != null && !result.originalQuery.isEmpty()) {
+                            if (result.topicSuggestions.isEmpty()) {
+                                result.topicSuggestions.addAll(buildTopicLockedSuggestions(result.originalQuery));
+                            }
+                            int variationTries = 0;
+                            while (result.items.size() < 12
+                                    && result.topicSuggestionIndex < result.topicSuggestions.size()
+                                    && variationTries < 3) {
+                                String topicQ = result.topicSuggestions.get(result.topicSuggestionIndex++);
+                                variationTries++;
+                                try {
+                                    SearchExtractor varEx = ServiceList.YouTube.getSearchExtractor(
+                                            topicQ, Collections.singletonList("videos"), "");
+                                    varEx.fetchPage();
+                                    ListExtractor.InfoItemsPage<InfoItem> varInit = varEx.getInitialPage();
+                                    collectStreams(varInit.getItems(), true, localSeen, result.items);
+                                    for (KaiTubeModels.VideoItem v : result.items) localSeen.add(v.id);
+                                    result.query = topicQ;
+                                    result.nextPage = varInit.hasNextPage() ? varInit.getNextPage() : null;
+                                } catch (Throwable ignored) {
+                                    result.nextPage = null;
+                                }
+                            }
+                        }
+                        result.exhausted = (result.nextPage == null
+                                && result.topicSuggestionIndex >= result.topicSuggestions.size());
+                    } else if (current.nextPage instanceof Page && current.query != null && !current.query.isEmpty()) {
                         SearchQueryHandler qh = ServiceList.YouTube.getSearchQHFactory().fromQuery(current.query);
                         ListExtractor.InfoItemsPage<InfoItem> more =
                                 SearchInfo.getMoreItems(ServiceList.YouTube, qh, (Page) current.nextPage);
@@ -573,7 +683,7 @@ public final class YouTubeRepository {
                         result.nextPage = more.getNextPage();
                     }
 
-                    if (result.items.size() < 4) {
+                    if (!isSearchMode && result.items.size() < 4) {
                         int nextStep = current.fallbackStep + 1;
                         String nextQuery = buildChainedQuery(current.chip, nextStep);
                         KaiTubeModels.FeedPage chained =
@@ -622,14 +732,231 @@ public final class YouTubeRepository {
             public void run() {
                 try {
                     init();
-                    boolean allowLive = query != null && query.toLowerCase().contains("live");
-                    KaiTubeModels.FeedPage page = runSearchPageSync(query, "Search", allowLive, 0);
+                    final String cleanQ = query != null ? query.trim() : "";
+
+                    java.util.concurrent.Future<List<KaiTubeModels.ChannelData>> channelFuture = null;
+                    if (cleanQ.length() >= 2 && cleanQ.split("\\s+").length <= 5) {
+                        channelFuture = POOL.submit(new java.util.concurrent.Callable<List<KaiTubeModels.ChannelData>>() {
+                            @Override
+                            public List<KaiTubeModels.ChannelData> call() {
+                                List<KaiTubeModels.ChannelData> chs = new ArrayList<>();
+                                try {
+                                    SearchExtractor chEx = ServiceList.YouTube.getSearchExtractor(
+                                            cleanQ, Collections.singletonList("channels"), "");
+                                    chEx.fetchPage();
+                                    collectChannels(chEx.getInitialPage().getItems(), cleanQ, true, chs);
+                                } catch (Throwable ignored) {}
+                                return chs;
+                            }
+                        });
+                    }
+                    java.util.concurrent.Future<List<String>> sugFuture = POOL.submit(
+                            new java.util.concurrent.Callable<List<String>>() {
+                                @Override
+                                public List<String> call() {
+                                    return buildTopicLockedSuggestions(cleanQ);
+                                }
+                            });
+
+                    SearchExtractor extractor = ServiceList.YouTube.getSearchExtractor(
+                            cleanQ, Collections.singletonList("all"), "");
+                    extractor.fetchPage();
+                    ListExtractor.InfoItemsPage<InfoItem> initialPage = extractor.getInitialPage();
+
+                    KaiTubeModels.FeedPage page = new KaiTubeModels.FeedPage();
+                    page.query = cleanQ;
+                    page.originalQuery = cleanQ;
+                    page.chip = "Search";
+                    page.allowLive = true;
+                    page.fallbackStep = 0;
+                    page.nextPage = initialPage.hasNextPage() ? initialPage.getNextPage() : null;
+
+                    Set<String> seen = new HashSet<>();
+                    collectChannels(initialPage.getItems(), cleanQ, false, page.channels);
+                    collectStreams(initialPage.getItems(), true, seen, page.items);
+                    for (KaiTubeModels.VideoItem v : page.items) seen.add(v.id);
+
+                    if (channelFuture != null) {
+                        try {
+                            List<KaiTubeModels.ChannelData> extraCh = channelFuture.get(
+                                    2500, java.util.concurrent.TimeUnit.MILLISECONDS);
+                            if (extraCh != null) {
+                                Set<String> seenChUrls = new HashSet<>();
+                                for (KaiTubeModels.ChannelData existing : page.channels) {
+                                    if (existing.url != null) seenChUrls.add(existing.url);
+                                }
+                                for (KaiTubeModels.ChannelData cand : extraCh) {
+                                    if (page.channels.size() >= 2) break;
+                                    if (cand.url != null && !cand.url.isEmpty() && seenChUrls.add(cand.url)) {
+                                        page.channels.add(cand);
+                                    }
+                                }
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+
+                    int extraPages = 0;
+                    while (page.items.size() < 15 && page.nextPage instanceof Page && extraPages < 3) {
+                        try {
+                            ListExtractor.InfoItemsPage<InfoItem> more = extractor.getPage((Page) page.nextPage);
+                            collectStreams(more.getItems(), true, seen, page.items);
+                            for (KaiTubeModels.VideoItem v : page.items) seen.add(v.id);
+                            page.nextPage = more.hasNextPage() ? more.getNextPage() : null;
+                        } catch (Throwable ignored) {
+                            page.nextPage = null;
+                        }
+                        extraPages++;
+                    }
+
+                    try {
+                        List<String> locked = sugFuture.get(2000, java.util.concurrent.TimeUnit.MILLISECONDS);
+                        if (locked != null) page.topicSuggestions.addAll(locked);
+                    } catch (Throwable ignored) {}
+
+                    if (!page.items.isEmpty() && page.items.size() < 12 && page.nextPage == null) {
+                        int tries = 0;
+                        while (page.items.size() < 12
+                                && page.topicSuggestionIndex < page.topicSuggestions.size()
+                                && tries < 2) {
+                            String topicQ = page.topicSuggestions.get(page.topicSuggestionIndex++);
+                            tries++;
+                            try {
+                                SearchExtractor varEx = ServiceList.YouTube.getSearchExtractor(
+                                        topicQ, Collections.singletonList("videos"), "");
+                                varEx.fetchPage();
+                                ListExtractor.InfoItemsPage<InfoItem> varInit = varEx.getInitialPage();
+                                collectStreams(varInit.getItems(), true, seen, page.items);
+                                for (KaiTubeModels.VideoItem v : page.items) seen.add(v.id);
+                                page.query = topicQ;
+                                page.nextPage = varInit.hasNextPage() ? varInit.getNextPage() : null;
+                            } catch (Throwable ignored) {
+                                page.nextPage = null;
+                            }
+                        }
+                    }
+
+                    if (page.items.isEmpty() && page.channels.isEmpty()) {
+                        String altQuery = safe(extractor.getSearchSuggestion());
+                        if (altQuery.isEmpty() || altQuery.equalsIgnoreCase(cleanQ)) {
+                            try {
+                                List<String> sugs = ServiceList.YouTube.getSuggestionExtractor().suggestionList(cleanQ);
+                                if (sugs != null && !sugs.isEmpty()) altQuery = safe(sugs.get(0));
+                            } catch (Throwable ignored) {}
+                        }
+                        if (!altQuery.isEmpty() && !altQuery.equalsIgnoreCase(cleanQ)) {
+                            SearchExtractor altEx = ServiceList.YouTube.getSearchExtractor(
+                                    altQuery, Collections.singletonList("all"), "");
+                            altEx.fetchPage();
+                            ListExtractor.InfoItemsPage<InfoItem> altInit = altEx.getInitialPage();
+                            KaiTubeModels.FeedPage altPage = new KaiTubeModels.FeedPage();
+                            altPage.query = altQuery;
+                            altPage.originalQuery = altQuery;
+                            altPage.chip = "Search";
+                            altPage.allowLive = true;
+                            altPage.fallbackStep = 0;
+                            altPage.nextPage = altInit.hasNextPage() ? altInit.getNextPage() : null;
+                            collectChannels(altInit.getItems(), altQuery, false, altPage.channels);
+                            collectStreams(altInit.getItems(), true, null, altPage.items);
+                            altPage.topicSuggestions.addAll(buildTopicLockedSuggestions(altQuery));
+                            if (!altPage.items.isEmpty() || !altPage.channels.isEmpty()) {
+                                page = altPage;
+                            }
+                        }
+                    }
+
+                    page.exhausted = (page.nextPage == null
+                            && page.topicSuggestionIndex >= page.topicSuggestions.size());
                     postSuccess(cb, page);
                 } catch (final Throwable t) {
                     postError(cb, readableError(t));
                 }
             }
         });
+    }
+
+    private static List<String> buildTopicLockedSuggestions(String cleanQ) {
+        List<String> out = new ArrayList<>();
+        if (cleanQ == null || cleanQ.trim().isEmpty()) return out;
+        String baseLower = cleanQ.trim().toLowerCase(Locale.ENGLISH);
+        String[] rawTokens = baseLower.split("[^a-z0-9]+");
+        List<String> coreWords = new ArrayList<>();
+        for (String tok : rawTokens) {
+            if (tok.length() >= 2) coreWords.add(tok);
+        }
+        try {
+            List<String> sugs = ServiceList.YouTube.getSuggestionExtractor().suggestionList(cleanQ.trim());
+            if (sugs != null) {
+                Set<String> seenSug = new HashSet<>();
+                seenSug.add(baseLower);
+                for (String s : sugs) {
+                    if (s == null) continue;
+                    String trimmed = s.trim();
+                    String low = trimmed.toLowerCase(Locale.ENGLISH);
+                    if (trimmed.isEmpty() || !seenSug.add(low)) continue;
+                    boolean locked = low.contains(baseLower);
+                    if (!locked && !coreWords.isEmpty()) {
+                        int matched = 0;
+                        for (String cw : coreWords) {
+                            if (low.contains(cw)) matched++;
+                        }
+                        locked = matched >= Math.max(1, (coreWords.size() + 1) / 2);
+                    }
+                    if (locked) {
+                        out.add(trimmed);
+                        if (out.size() >= 10) break;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return out;
+    }
+
+    private static void collectChannels(List<InfoItem> raw, String cleanQuery,
+                                        boolean strictMatch, List<KaiTubeModels.ChannelData> out) {
+        if (raw == null || out == null) return;
+        Set<String> seenUrls = new HashSet<>();
+        for (KaiTubeModels.ChannelData existing : out) {
+            if (existing.url != null) seenUrls.add(existing.url);
+        }
+        for (InfoItem item : raw) {
+            if (!(item instanceof ChannelInfoItem)) continue;
+            if (out.size() >= 2) break;
+            ChannelInfoItem ci = (ChannelInfoItem) item;
+            String url = safe(ci.getUrl());
+            String name = safe(ci.getName());
+            if (url.isEmpty() || name.isEmpty() || !seenUrls.add(url)) continue;
+            if (strictMatch && !matchesChannelQuery(name, cleanQuery)) continue;
+            KaiTubeModels.ChannelData ch = new KaiTubeModels.ChannelData();
+            ch.name = name;
+            ch.url = url;
+            ch.avatarUrl = bestImage(ci.getThumbnails());
+            ch.subscriberCount = ci.getSubscriberCount();
+            ch.verified = ci.isVerified();
+            ch.description = safe(ci.getDescription());
+            if (!ch.avatarUrl.isEmpty()) {
+                AVATAR_CACHE.put(ch.url, ch.avatarUrl);
+            }
+            out.add(ch);
+        }
+    }
+
+    private static boolean matchesChannelQuery(String channelName, String query) {
+        if (channelName == null || query == null) return false;
+        String chNorm = channelName.toLowerCase(Locale.ENGLISH).replaceAll("[^a-z0-9]", "");
+        String qNorm = query.toLowerCase(Locale.ENGLISH).replaceAll("[^a-z0-9]", "");
+        if (chNorm.isEmpty() || qNorm.isEmpty()) return false;
+        if (chNorm.equals(qNorm) || chNorm.startsWith(qNorm) || qNorm.equals(chNorm)) return true;
+        if (qNorm.length() >= 4 && chNorm.contains(qNorm)) return true;
+        String chLower = channelName.toLowerCase(Locale.ENGLISH);
+        String[] words = query.toLowerCase(Locale.ENGLISH).trim().split("\\s+");
+        int hits = 0;
+        int meaningful = 0;
+        for (String w : words) {
+            if (w.length() < 2) continue;
+            meaningful++;
+            if (chLower.contains(w)) hits++;
+        }
+        return meaningful > 0 && hits == meaningful;
     }
 
     public static void search(final String query, final Callback<List<KaiTubeModels.VideoItem>> cb) {
@@ -786,19 +1113,38 @@ public final class YouTubeRepository {
         return (cached != null && cached.valid()) ? cached.data : null;
     }
 
+    public static void pausePrefetchForActiveLoad(long maxMs) {
+        long until = System.currentTimeMillis() + Math.max(1000L, maxMs);
+        if (until > prefetchPausedUntilMs) {
+            prefetchPausedUntilMs = until;
+        }
+    }
+
+    public static void resumePrefetchAfterActiveLoad() {
+        prefetchPausedUntilMs = 0L;
+    }
+
+    public static boolean isPrefetchPaused() {
+        return System.currentTimeMillis() < prefetchPausedUntilMs;
+    }
+
     public static void prefetchViewport(final List<KaiTubeModels.VideoItem> items) {
-        if (items == null || items.isEmpty()) return;
+        if (items == null || items.isEmpty() || isPrefetchPaused()) return;
         final List<String> urls = new ArrayList<>();
         for (KaiTubeModels.VideoItem v : items) {
             if (urls.size() >= 3) break;
             if (v == null || v.url == null || v.url.isEmpty() || v.isLive) continue;
             if (getCachedStreamDetails(v.url) != null) continue;
+            synchronized (IN_FLIGHT_STREAMS) {
+                if (IN_FLIGHT_STREAMS.containsKey(v.url)) continue;
+            }
             urls.add(v.url);
         }
         for (final String u : urls) {
             PREFETCH_POOL.execute(new Runnable() {
                 @Override
                 public void run() {
+                    if (isPrefetchPaused()) return;
                     prefetchVideoDetails(u);
                 }
             });

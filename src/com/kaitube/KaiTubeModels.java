@@ -15,12 +15,17 @@ public final class KaiTubeModels {
 
     public static final class FeedPage {
         public final List<VideoItem> items = new ArrayList<>();
+        public final List<ChannelData> channels = new ArrayList<>();
         public Object nextPage;
         public Object tabHandler;
         public String query = "";
+        public String originalQuery = "";
         public String chip = "All";
         public boolean allowLive;
         public int fallbackStep;
+        public final List<String> topicSuggestions = new ArrayList<>();
+        public int topicSuggestionIndex;
+        public boolean exhausted;
     }
 
     public static final class CommentPage {

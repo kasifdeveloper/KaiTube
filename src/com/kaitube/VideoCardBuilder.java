@@ -37,6 +37,7 @@ public final class VideoCardBuilder {
         LinearLayout card = new LinearLayout(ctx);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(0, 0, 0, UiKit.dp(ctx, 18));
+        card.setTag(item);
 
         int padX = UiKit.dp(ctx, 12);
         final float radius = UiKit.dp(ctx, ThemeManager.cardCornerDp(ctx));
@@ -162,7 +163,13 @@ public final class VideoCardBuilder {
                 int a = event.getActionMasked();
                 if (a == MotionEvent.ACTION_DOWN) {
                     if (item != null && item.url != null && !item.url.isEmpty()) {
-                        YouTubeRepository.prefetchVideoDetails(item.url);
+                        YouTubeRepository.pausePrefetchForActiveLoad(3500L);
+                        KaiTubeModels.StreamDetails hit = YouTubeRepository.getCachedStreamDetails(item.url);
+                        if (hit != null) {
+                            PlayerEngine.get(ctx).prewarmCachedStream(hit);
+                        } else {
+                            YouTubeRepository.prefetchVideoDetails(item.url);
+                        }
                     }
                     v.animate().scaleX(0.97f).scaleY(0.97f).setDuration(70).start();
                 } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
@@ -185,6 +192,7 @@ public final class VideoCardBuilder {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(UiKit.dp(ctx, 14), UiKit.dp(ctx, 8), UiKit.dp(ctx, 8), UiKit.dp(ctx, 8));
+        row.setTag(item);
 
         if (rankNumber > 0) {
             TextView rank = UiKit.label(ctx, String.valueOf(rankNumber), 14f,
@@ -271,7 +279,13 @@ public final class VideoCardBuilder {
                 int a = event.getActionMasked();
                 if (a == MotionEvent.ACTION_DOWN) {
                     if (item != null && item.url != null && !item.url.isEmpty()) {
-                        YouTubeRepository.prefetchVideoDetails(item.url);
+                        YouTubeRepository.pausePrefetchForActiveLoad(3500L);
+                        KaiTubeModels.StreamDetails hit = YouTubeRepository.getCachedStreamDetails(item.url);
+                        if (hit != null) {
+                            PlayerEngine.get(ctx).prewarmCachedStream(hit);
+                        } else {
+                            YouTubeRepository.prefetchVideoDetails(item.url);
+                        }
                     }
                     v.animate().scaleX(0.975f).scaleY(0.975f).setDuration(70).start();
                 } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
@@ -283,7 +297,90 @@ public final class VideoCardBuilder {
         return row;
     }
 
+    public static LinearLayout channelSearchCard(final Context ctx, final KaiTubeModels.ChannelData ch,
+                                                 final Runnable onOpenChannel) {
+        LinearLayout card = new LinearLayout(ctx);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setBackground(UiKit.roundedRect(ThemeManager.surfaceColor(ctx), UiKit.dp(ctx, 14),
+                1, ThemeManager.lineColor(ctx)));
+        card.setPadding(UiKit.dp(ctx, 12), UiKit.dp(ctx, 12), UiKit.dp(ctx, 12), UiKit.dp(ctx, 12));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        clp.setMargins(UiKit.dp(ctx, 12), 0, UiKit.dp(ctx, 12), UiKit.dp(ctx, 14));
+        card.setLayoutParams(clp);
+
+        FrameLayout av = UiKit.channelAvatarView(ctx, ch.name, ch.avatarUrl, 52);
+        card.addView(av);
+
+        LinearLayout info = new LinearLayout(ctx);
+        info.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        ilp.setMarginStart(UiKit.dp(ctx, 12));
+        ilp.setMarginEnd(UiKit.dp(ctx, 10));
+        info.setLayoutParams(ilp);
+
+        String displayName = ch.verified ? (ch.name + "  ✓") : ch.name;
+        TextView nameTv = UiKit.label(ctx, displayName, 14.5f,
+                ThemeManager.textPrimary(ctx), UiKit.fontSemiBold(ctx));
+        nameTv.setSingleLine(true);
+        nameTv.setEllipsize(TextUtils.TruncateAt.END);
+        info.addView(nameTv);
+
+        String subLine = ch.subscriberCount > 0
+                ? UiKit.formatViews(ch.subscriberCount).replace("views", "subscribers")
+                : "YouTube Channel";
+        TextView subTv = UiKit.label(ctx, subLine, 12f,
+                ThemeManager.textMuted(ctx), UiKit.fontRegular(ctx));
+        subTv.setSingleLine(true);
+        subTv.setEllipsize(TextUtils.TruncateAt.END);
+        subTv.setPadding(0, UiKit.dp(ctx, 2), 0, 0);
+        info.addView(subTv);
+
+        if (ch.description != null && !ch.description.isEmpty()) {
+            TextView descTv = UiKit.label(ctx, ch.description, 11.5f,
+                    ThemeManager.textMuted(ctx), UiKit.fontRegular(ctx));
+            descTv.setSingleLine(true);
+            descTv.setEllipsize(TextUtils.TruncateAt.END);
+            descTv.setPadding(0, UiKit.dp(ctx, 2), 0, 0);
+            info.addView(descTv);
+        }
+        card.addView(info);
+
+        final boolean[] subbed = {KaiTubeDb.get(ctx).isSubscribed(ch.url)};
+        final TextView subBtn = UiKit.pillButton(ctx, subbed[0] ? "Subscribed" : "Subscribe", !subbed[0]);
+        subBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                subbed[0] = !subbed[0];
+                KaiTubeDb.get(ctx).setSubscribed(ch.url, ch.name, ch.avatarUrl, subbed[0]);
+                YouTubeRepository.invalidateSubscriptionsCache();
+                subBtn.setText(subbed[0] ? "Subscribed" : "Subscribe");
+                boolean isPrimary = !subbed[0];
+                subBtn.setTextColor(isPrimary ? 0xFFFFFFFF : ThemeManager.textPrimary(ctx));
+                subBtn.setBackground(UiKit.roundedRect(
+                        isPrimary ? ThemeManager.accent(ctx) : ThemeManager.surface2Color(ctx),
+                        UiKit.dp(ctx, 18), 0, 0));
+            }
+        });
+        card.addView(subBtn);
+
+        card.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (onOpenChannel != null) {
+                    onOpenChannel.run();
+                } else {
+                    openChannel(ctx, ch.url, ch.name);
+                }
+            }
+        });
+        return card;
+    }
+
     public static void openPlayer(Context ctx, KaiTubeModels.VideoItem item) {
+        YouTubeRepository.pausePrefetchForActiveLoad(6000L);
         if (item != null && item.url != null && !item.url.isEmpty()) {
             YouTubeRepository.prefetchVideoDetails(item.url);
         }

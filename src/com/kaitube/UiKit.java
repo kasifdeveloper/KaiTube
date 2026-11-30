@@ -756,6 +756,29 @@ public final class UiKit {
     /**
      * Circular channel avatar with real channel logo image + letter badge fallback.
      */
+    /**
+     * Returns up to maxCount VideoItem objects whose card views inside listContainer
+     * are currently visible on screen (used for 350ms scroll-stop prefetch).
+     */
+    public static java.util.List<KaiTubeModels.VideoItem> collectVisibleVideos(
+            ViewGroup listContainer, int maxCount) {
+        java.util.List<KaiTubeModels.VideoItem> out = new java.util.ArrayList<>();
+        if (listContainer == null || maxCount <= 0) return out;
+        android.graphics.Rect visibleRect = new android.graphics.Rect();
+        int count = listContainer.getChildCount();
+        for (int i = 0; i < count; i++) {
+            View child = listContainer.getChildAt(i);
+            if (child == null || child.getVisibility() != View.VISIBLE) continue;
+            Object tag = child.getTag();
+            if (!(tag instanceof KaiTubeModels.VideoItem)) continue;
+            if (child.getLocalVisibleRect(visibleRect) && visibleRect.height() > 0) {
+                out.add((KaiTubeModels.VideoItem) tag);
+                if (out.size() >= maxCount) break;
+            }
+        }
+        return out;
+    }
+
     public static FrameLayout channelAvatarView(Context ctx, String name, String avatarUrl, int sizeDp) {
         final int px = dp(ctx, sizeDp);
         FrameLayout wrap = new FrameLayout(ctx);
