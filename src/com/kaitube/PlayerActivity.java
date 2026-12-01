@@ -68,6 +68,9 @@ public class PlayerActivity extends Activity {
     private static final int ASPECT_ZOOM_16_9 = 2;
     private static final int ASPECT_STRETCH = 3;
     private static final String[] ASPECT_NAMES = {"Fit", "Fill", "16:9 Zoom", "Stretch"};
+    private static final String PREF_ASPECT_MODE = "player_aspect_mode";
+    private static final String PREF_ZOOM_SCALE = "player_zoom_scale";
+    private static final String PREF_BRIGHTNESS = "player_brightness";
 
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private PlayerEngine engine;
@@ -174,11 +177,55 @@ public class PlayerActivity extends Activity {
         }
     };
 
+    private void restoreSavedDisplayPrefs() {
+        int savedMode = ThemeManager.prefs(this).getInt(PREF_ASPECT_MODE, ASPECT_FIT);
+        if (savedMode < 0 || savedMode >= ASPECT_NAMES.length) savedMode = ASPECT_FIT;
+        aspectMode = savedMode;
+        float savedZoom = ThemeManager.prefs(this).getFloat(PREF_ZOOM_SCALE, 1.0f);
+        if (savedZoom <= 1.03f || savedZoom > 2.5f) savedZoom = 1.0f;
+        videoZoomScale = savedZoom;
+        applySavedBrightness();
+    }
+
+    private void applySavedBrightness() {
+        float savedB = ThemeManager.prefs(this).getFloat(PREF_BRIGHTNESS, -1f);
+        if (savedB >= 0.05f && savedB <= 1.0f) {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            if (Math.abs(lp.screenBrightness - savedB) > 0.005f) {
+                lp.screenBrightness = savedB;
+                getWindow().setAttributes(lp);
+            }
+        }
+    }
+
+    private void saveAspectPrefs() {
+        ThemeManager.prefs(this).edit()
+                .putInt(PREF_ASPECT_MODE, aspectMode)
+                .putFloat(PREF_ZOOM_SCALE, videoZoomScale)
+                .apply();
+    }
+
+    private void saveBrightnessPref(float b) {
+        ThemeManager.prefs(this).edit()
+                .putFloat(PREF_BRIGHTNESS, b)
+                .apply();
+    }
+
+    private void updateAspectBadgeText() {
+        if (aspectBadge == null) return;
+        if (videoZoomScale > 1.03f) {
+            aspectBadge.setText(String.format(java.util.Locale.US, "%.1fx", videoZoomScale));
+        } else {
+            aspectBadge.setText(ASPECT_NAMES[aspectMode].toUpperCase());
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         ThemeManager.styleWindow(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        restoreSavedDisplayPrefs();
 
         engine = PlayerEngine.get(this);
         engine.setSubtitleListener(new PlayerEngine.SubtitleListener() {
@@ -518,6 +565,8 @@ public class PlayerActivity extends Activity {
         lp.gravity = Gravity.CENTER;
         lp.topMargin = topPad / 2;
         surfaceView.setLayoutParams(lp);
+        surfaceView.setScaleX(videoZoomScale);
+        surfaceView.setScaleY(videoZoomScale);
     }
 
     private void buildAudioOnlyOverlay() {
@@ -807,6 +856,7 @@ public class PlayerActivity extends Activity {
         infoRow.addView(sp2);
 
         aspectBadge = UiKit.label(this, "FIT", 10.5f, 0xFFFFFFFF, UiKit.fontBold(this));
+        updateAspectBadgeText();
         aspectBadge.setBackground(UiKit.roundedRect(0x7A101016, UiKit.dp(this, 8), UiKit.dp(this, 1), 0x33FFFFFF));
         aspectBadge.setPadding(UiKit.dp(this, 9), UiKit.dp(this, 4), UiKit.dp(this, 9), UiKit.dp(this, 4));
         aspectBadge.setOnClickListener(new View.OnClickListener() {
@@ -899,9 +949,10 @@ public class PlayerActivity extends Activity {
                             if (videoZoomScale <= 1.03f) {
                                 videoZoomScale = 1.0f;
                                 aspectMode = ASPECT_FIT;
-                                aspectBadge.setText("FIT");
+                                updateAspectBadgeText();
                                 surfaceView.setScaleX(1.0f);
                                 surfaceView.setScaleY(1.0f);
+                                saveAspectPrefs();
                                 showGestureBadge("Original Fit");
                                 if (crossedReset) videoStage.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                             } else {
@@ -909,6 +960,7 @@ public class PlayerActivity extends Activity {
                                 surfaceView.setScaleY(videoZoomScale);
                                 String lbl = String.format(java.util.Locale.US, "%.1fx", videoZoomScale);
                                 aspectBadge.setText(lbl);
+                                saveAspectPrefs();
                                 showGestureBadge("Zoom " + lbl);
                             }
                             return true;
@@ -1039,6 +1091,7 @@ public class PlayerActivity extends Activity {
                         WindowManager.LayoutParams lp = getWindow().getAttributes();
                         lp.screenBrightness = nb;
                         getWindow().setAttributes(lp);
+                        saveBrightnessPref(nb);
                         showSideBar(true, Math.round(nb * 100));
                     } else if (activeGesture == GESTURE_VOLUME && am != null && maxVolume > 0) {
                         float delta = dy / Math.max(1f, stageH * 0.78f);
@@ -1965,7 +2018,9 @@ public class PlayerActivity extends Activity {
                                 @Override
                                 public void run() {
                                     aspectMode = mode;
-                                    aspectBadge.setText(ASPECT_NAMES[mode].toUpperCase());
+                                    videoZoomScale = 1.0f;
+                                    saveAspectPrefs();
+                                    updateAspectBadgeText();
                                     applyAspectRatio();
                                     showGestureBadge("Aspect: " + ASPECT_NAMES[mode]);
                                     dialog.dismiss();
@@ -2795,6 +2850,8 @@ public class PlayerActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        applySavedBrightness();
+        updateAspectBadgeText();
         engine.attachSurfaceView(surfaceView);
         uiHandler.post(progressTicker);
     }

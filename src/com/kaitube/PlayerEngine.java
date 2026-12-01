@@ -209,11 +209,12 @@ public final class PlayerEngine {
 
         DefaultLoadControl loadControl = new DefaultLoadControl.Builder()
                 .setBufferDurationsMs(
-                        15000, // minBufferMs
-                        50000, // maxBufferMs
+                        20000, // minBufferMs (20s steady cushion for 4K / 2K 60fps)
+                        60000, // maxBufferMs (60s deep buffer bar)
                         900,   // bufferForPlaybackMs (fast start + eliminates 1s boundary micro-hitch)
                         1500   // bufferForPlaybackAfterRebufferMs
                 )
+                .setTargetBufferBytes(64 * 1024 * 1024) // 64 MB ceiling so 4K/2K60 isn't capped at ~13 MB
                 .setBackBuffer(120000, true) // 120s back-buffer for instant backward seek
                 .setPrioritizeTimeOverSizeThresholds(true)
                 .build();
@@ -1051,12 +1052,14 @@ public final class PlayerEngine {
      * with automatic retry and HTTP 416 EOF handling — completely eliminates 2-3s CDN throttle stalls!
      */
     private static final class SabrChunkDataSource implements DataSource {
-        private static final long CHUNK_SIZE = 2L * 1024L * 1024L; // 2 MB bounded chunk (fast TTFB + zero CDN throttle)
+        private static final long INITIAL_CHUNK_SIZE = 2L * 1024L * 1024L;   // 2 MB first chunk for fast TTFB
+        private static final long SUSTAINED_CHUNK_SIZE = 8L * 1024L * 1024L; // 8 MB sustained chunks for 4K / 2K 60fps
         private static final int MAX_RETRIES = 2;
 
         private final DataSource upstream;
         private DataSpec originalDataSpec;
         private boolean isChunked = false;
+        private int chunkIndex = 0;
         private long currentPosition = 0L;
         private long bytesRemainingInOriginal = C.LENGTH_UNSET;
         private long currentChunkRemaining = 0L;
@@ -1084,8 +1087,9 @@ public final class PlayerEngine {
             boolean isNetworkStream = ("http".equals(scheme) || "https".equals(scheme))
                     && host != null && host.contains("googlevideo.com");
 
+            chunkIndex = 0;
             isChunked = isNetworkStream
-                    && (dataSpec.length == C.LENGTH_UNSET || dataSpec.length > CHUNK_SIZE);
+                    && (dataSpec.length == C.LENGTH_UNSET || dataSpec.length > INITIAL_CHUNK_SIZE);
             opened = true;
 
             if (isChunked) {
@@ -1100,8 +1104,9 @@ public final class PlayerEngine {
             int attempts = 0;
             IOException lastException = null;
 
+            long activeChunkSize = (chunkIndex == 0) ? INITIAL_CHUNK_SIZE : SUSTAINED_CHUNK_SIZE;
             long requestLength = (bytesRemainingInOriginal != C.LENGTH_UNSET)
-                    ? Math.min(CHUNK_SIZE, bytesRemainingInOriginal) : CHUNK_SIZE;
+                    ? Math.min(activeChunkSize, bytesRemainingInOriginal) : activeChunkSize;
 
             DataSpec chunkSpec = originalDataSpec.buildUpon()
                     .setPosition(currentPosition)
@@ -1115,6 +1120,7 @@ public final class PlayerEngine {
                     if (chunkBytes != C.LENGTH_UNSET && chunkBytes < requestLength) {
                         reachedEof = true;
                     }
+                    chunkIndex++;
                     return;
                 } catch (IOException e) {
                     HttpDataSource.InvalidResponseCodeException invalidResp = null;

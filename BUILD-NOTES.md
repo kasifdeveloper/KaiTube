@@ -1,13 +1,13 @@
-# KaiTube v8.1 (open source) — build notes
+# KaiTube v8.2 (open source) — build notes
 
-Source tree that produced `KaiTube-OpenSource-8.1.apk`, included here at
-`apk/KaiTube-OpenSource-8.1.apk`.
+Source tree that produced `KaiTube-OpenSource-8.2.apk`, included here at
+`apk/KaiTube-OpenSource-8.2.apk`.
 
 | field | value |
 |---|---|
 | package | com.kaitube |
-| versionCode | 53 |
-| versionName | 8.1 |
+| versionCode | 54 |
+| versionName | 8.2 |
 | app label | KaiTube |
 | signing cert SHA-256 | 3ba801ce1077f8dfb3774ca8a50405d63f066c719b2c7a8de38488ed4ae8b1cb |
 
@@ -16,15 +16,14 @@ with the project key and keep the same certificate across releases.
 
 ## Install / version note
 
-versionCode 53 is **lower** than the current Alpha line (8.7 = 59). Android
-refuses a downgrade, so this APK installs over 8.0/8.1-era builds and the
-open-source 8.0 (52) but **not** over Alpha 8.2+ (54 and above). To make it
-install over the latest Alpha, raise versionCode to 59 (or higher) before
-building — the versionName is cosmetic for Android.
+versionCode 54 installs over the open-source 8.0 (52) / 8.1 (53) and Alpha 8.1
+(53), but it is **lower** than the current Alpha line (8.9 = 61), so Android will
+refuse to install it over Alpha 8.2+ (54 and above, equal or higher codes). Raise
+versionCode to 61 (or higher) if this build must replace the latest Alpha.
 
 ## Code base
 
-The 7.6 source line relabelled 8.1: `src/com` only — no `src/app/morphe/pot/...`
+The 7.6 source line relabelled 8.2: `src/com` only — no `src/app/morphe/pot/...`
 PoToken helper, no `jniLibs/libpot.so`, no `extractNativeLibs` in the manifest.
 
 ## Fixes applied (the shipped export did not compile)
@@ -54,7 +53,7 @@ guava 33.0.0-android, jsr305 3.0.2.
 ## Verified
 
 - signatures v1+v2+v3 valid, cert matches the Alpha builds
-- badging: com.kaitube, versionCode 53, versionName 8.1, label KaiTube,
+- badging: com.kaitube, versionCode 54, versionName 8.2, label KaiTube,
   minSdk 29, targetSdk 35, launcher com.kaitube.MainActivity
 - 7 dex files, 410 app classes, 8 animators, 38 drawables, 5 fonts
 
