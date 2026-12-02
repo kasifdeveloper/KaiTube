@@ -38,7 +38,7 @@ public class SettingsActivity extends Activity {
 
     private static final int REQ_EXPORT_BACKUP = 701;
     private static final int REQ_IMPORT_BACKUP = 702;
-    private static final String APP_VERSION = "8.2";
+    private static final String APP_VERSION = "8.3";
     private static final String DEV_NAME = "Kasif Reza";
     private static final String DEV_EMAIL = "kasifdeveloper@gmail.com";
     private static final String GITHUB_REPO_URL = "https://github.com/kasifdeveloper/KaiTube";
