@@ -1245,7 +1245,7 @@ public class MainActivity extends Activity {
         }
 
         if (shown == 0) {
-            subFeed.addView(buildEmptyState("No videos match "" + selectedSubFilter + """,
+            subFeed.addView(buildEmptyState("No videos match \"" + selectedSubFilter + "\"",
                     "Try switching to All to see all recent uploads.", null, null));
         }
     }

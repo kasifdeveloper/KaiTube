@@ -2615,21 +2615,20 @@ public class PlayerActivity extends Activity {
                                                             loadMoreBtn.setVisibility(View.GONE);
                                                         }
                                                     }
-            }
-        }
-    }
 
-    });
+                                                    @Override
+                                                    public void onError(String message) {
+                                                        loadMoreBtn.setEnabled(true);
+                                                        loadMoreBtn.setText("Load more comments");
+                                                        Toast.makeText(PlayerActivity.this, "Comments unavailable", Toast.LENGTH_SHORT).show();
+                                                    }
+                                                });
+                                    }
+                                });
                                 body.addView(loadMoreBtn);
                             }
                         });
-            }
-
-            @Override
-            public void onError(String message) {
-                Toast.makeText(PlayerActivity.this, "Comments unavailable", Toast.LENGTH_SHORT).show();
-            
-        );
+    }
     
 
     private void addCommentRow(LinearLayout parent, final String videoUrl,
@@ -2923,23 +2922,20 @@ public class PlayerActivity extends Activity {
         if (raw == null || raw.isEmpty()) return out;
         // 1) WebVTT format: 00:01:02.500 --> 00:01:05.000
         if (raw.contains("-->")) {
-            String[] lines = raw.replace("
-", "").split("
-");
+            String[] lines = raw.replace("\r", "").split("\n");
             for (int i = 0; i < lines.length; i++) {
                 String line = lines[i].trim();
                 if (line.contains("-->")) {
                     String[] parts = line.split("-->");
                     if (parts.length >= 2) {
                         long st = parseVttTimeMs(parts[0].trim());
-                        long en = parseVttTimeMs(parts[1].trim().split("\s+")[0]);
+                        long en = parseVttTimeMs(parts[1].trim().split("\\s+")[0]);
                         StringBuilder txt = new StringBuilder();
                         while (i + 1 < lines.length && !lines[i + 1].trim().isEmpty()) {
                             i++;
                             String l = lines[i].replaceAll("<[^>]+>", "").trim();
                             if (!l.isEmpty()) {
-                                if (txt.length() > 0) txt.append("
-");
+                                if (txt.length() > 0) txt.append("\n");
                                 txt.append(l);
                             }
                         }
@@ -2955,7 +2951,7 @@ public class PlayerActivity extends Activity {
             }
         } else if (raw.contains("<text")) {
             // 2) YouTube XML format: <text start="1.2" dur="3.4">...</text>
-            Matcher m = Pattern.compile("<text[^>]*start="([0-9.]+)"[^>]*dur="([0-9.]+)"[^>]*>(.*?)</text>", Pattern.DOTALL).matcher(raw);
+            Matcher m = Pattern.compile("<text[^>]*start=\"([0-9.]+)\"[^>]*dur=\"([0-9.]+)\"[^>]*>(.*?)</text>", Pattern.DOTALL).matcher(raw);
             while (m.find()) {
                 try {
                     long st = (long) (Double.parseDouble(m.group(1)) * 1000.0);
@@ -2990,7 +2986,7 @@ public class PlayerActivity extends Activity {
 
     private static String unescapeHtml(String s) {
         return s.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
-                .replace("&quot;", """).replace("&#39;", "'");
+                .replace("&quot;", "\"").replace("&#39;", "'");
     }
 
     @Override
