@@ -17,13 +17,6 @@ import android.os.Looper;
 import android.util.Rational;
 import android.view.GestureDetector;
 import android.view.ScaleGestureDetector;
-import android.text.Html;
-import android.text.SpannableStringBuilder;
-import android.text.Spanned;
-import android.text.TextUtils;
-import android.text.style.ForegroundColorSpan;
-import android.text.style.StyleSpan;
-import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
@@ -2583,61 +2576,61 @@ public class PlayerActivity extends Activity {
     }
 
     private void openCommentsBottomSheet(final String videoUrl, final KaiTubeModels.CommentPage firstPage) {
-        final KaiTubeModels.CommentPage[] pageHolder = {firstPage};
-        UiKit.showBottomSheet(PlayerActivity.this, "Comments", "Tap Load more for full thread",
-                new UiKit.SheetContentBuilder() {
-                    @Override
-                    public void build(final LinearLayout body, Dialog dialog) {
-                        final LinearLayout listWrap = new LinearLayout(PlayerActivity.this);
-                        listWrap.setOrientation(LinearLayout.VERTICAL);
-                        body.addView(listWrap);
-
-                        for (KaiTubeModels.CommentItem c : firstPage.items) {
-                            addCommentRow(listWrap, videoUrl, c, false);
-                        }
-
-                        final TextView loadMoreBtn = UiKit.pillButton(PlayerActivity.this, "Load more comments", false);
-                        LinearLayout.LayoutParams lmlp = new LinearLayout.LayoutParams(
-                                LinearLayout.LayoutParams.MATCH_PARENT, UiKit.dp(PlayerActivity.this, 42));
-                        lmlp.setMargins(UiKit.dp(PlayerActivity.this, 10), UiKit.dp(PlayerActivity.this, 10),
-                                UiKit.dp(PlayerActivity.this, 10), UiKit.dp(PlayerActivity.this, 6));
-                        loadMoreBtn.setLayoutParams(lmlp);
-                        loadMoreBtn.setVisibility(firstPage.nextPage != null ? View.VISIBLE : View.GONE);
-                        loadMoreBtn.setOnClickListener(new View.OnClickListener() {
+                final KaiTubeModels.CommentPage[] pageHolder = {firstPage};
+                UiKit.showBottomSheet(PlayerActivity.this, "Comments", "Tap Load more for full thread",
+                        new UiKit.SheetContentBuilder() {
                             @Override
-                            public void onClick(View v) {
-                                loadMoreBtn.setText("Loading...");
-                                loadMoreBtn.setEnabled(false);
-                                YouTubeRepository.fetchMoreComments(pageHolder[0],
-                                        new YouTubeRepository.Callback<KaiTubeModels.CommentPage>() {
-                                            @Override
-                                            public void onSuccess(KaiTubeModels.CommentPage next) {
-                                                pageHolder[0] = next;
-                                                for (KaiTubeModels.CommentItem c : next.items) {
-                                                    addCommentRow(listWrap, videoUrl, c, false);
-                                                }
-                                                loadMoreBtn.setEnabled(true);
-                                                loadMoreBtn.setText("Load more comments");
-                                                if (next.nextPage == null || next.items.isEmpty()) {
-                                                    loadMoreBtn.setVisibility(View.GONE);
-                                                }
-                                            }
+                            public void build(final LinearLayout body, Dialog dialog) {
+                                final LinearLayout listWrap = new LinearLayout(PlayerActivity.this);
+                                listWrap.setOrientation(LinearLayout.VERTICAL);
+                                body.addView(listWrap);
 
-                                            @Override
-                                            public void onError(String message) {
-                                                Toast.makeText(PlayerActivity.this,
-                                                        "Comments unavailable", Toast.LENGTH_SHORT).show();
-                                                loadMoreBtn.setEnabled(true);
-                                                loadMoreBtn.setText("Load more comments");
-                                            }
-                                        });
+                                for (KaiTubeModels.CommentItem c : firstPage.items) {
+                                    addCommentRow(listWrap, videoUrl, c, false);
+                                }
+
+                                final TextView loadMoreBtn = UiKit.pillButton(PlayerActivity.this, "Load more comments", false);
+                                LinearLayout.LayoutParams lmlp = new LinearLayout.LayoutParams(
+                                        LinearLayout.LayoutParams.MATCH_PARENT, UiKit.dp(PlayerActivity.this, 42));
+                                lmlp.setMargins(UiKit.dp(PlayerActivity.this, 10), UiKit.dp(PlayerActivity.this, 10),
+                                        UiKit.dp(PlayerActivity.this, 10), UiKit.dp(PlayerActivity.this, 6));
+                                loadMoreBtn.setLayoutParams(lmlp);
+                                loadMoreBtn.setVisibility(firstPage.nextPage != null ? View.VISIBLE : View.GONE);
+                                loadMoreBtn.setOnClickListener(new View.OnClickListener() {
+                                    @Override
+                                    public void onClick(View v) {
+                                        loadMoreBtn.setText("Loading...");
+                                        loadMoreBtn.setEnabled(false);
+                                        YouTubeRepository.fetchMoreComments(pageHolder[0],
+                                                new YouTubeRepository.Callback<KaiTubeModels.CommentPage>() {
+                                                    @Override
+                                                    public void onSuccess(KaiTubeModels.CommentPage next) {
+                                                        pageHolder[0] = next;
+                                                        for (KaiTubeModels.CommentItem c : next.items) {
+                                                            addCommentRow(listWrap, videoUrl, c, false);
+                                                        }
+                                                        loadMoreBtn.setEnabled(true);
+                                                        loadMoreBtn.setText("Load more comments");
+                                                        if (next.nextPage == null || next.items.isEmpty()) {
+                                                            loadMoreBtn.setVisibility(View.GONE);
+                                                        }
+                                                    }
+            }
+        }
+    }
+
+    });
+                                body.addView(loadMoreBtn);
                             }
                         });
+            }
 
-                        body.addView(loadMoreBtn);
-                    }
-                });
-    }
+            @Override
+            public void onError(String message) {
+                Toast.makeText(PlayerActivity.this, "Comments unavailable", Toast.LENGTH_SHORT).show();
+            
+        );
+    
 
     private void addCommentRow(LinearLayout parent, final String videoUrl,
                                final KaiTubeModels.CommentItem c, boolean isReply) {
@@ -2930,20 +2923,23 @@ public class PlayerActivity extends Activity {
         if (raw == null || raw.isEmpty()) return out;
         // 1) WebVTT format: 00:01:02.500 --> 00:01:05.000
         if (raw.contains("-->")) {
-            String[] lines = raw.replace("\r", "").split("\n");
+            String[] lines = raw.replace("
+", "").split("
+");
             for (int i = 0; i < lines.length; i++) {
                 String line = lines[i].trim();
                 if (line.contains("-->")) {
                     String[] parts = line.split("-->");
                     if (parts.length >= 2) {
                         long st = parseVttTimeMs(parts[0].trim());
-                        long en = parseVttTimeMs(parts[1].trim().split("\\s+")[0]);
+                        long en = parseVttTimeMs(parts[1].trim().split("\s+")[0]);
                         StringBuilder txt = new StringBuilder();
                         while (i + 1 < lines.length && !lines[i + 1].trim().isEmpty()) {
                             i++;
                             String l = lines[i].replaceAll("<[^>]+>", "").trim();
                             if (!l.isEmpty()) {
-                                if (txt.length() > 0) txt.append("\n");
+                                if (txt.length() > 0) txt.append("
+");
                                 txt.append(l);
                             }
                         }
@@ -2959,7 +2955,7 @@ public class PlayerActivity extends Activity {
             }
         } else if (raw.contains("<text")) {
             // 2) YouTube XML format: <text start="1.2" dur="3.4">...</text>
-            Matcher m = Pattern.compile("<text[^>]*start=\"([0-9.]+)\"[^>]*dur=\"([0-9.]+)\"[^>]*>(.*?)</text>", Pattern.DOTALL).matcher(raw);
+            Matcher m = Pattern.compile("<text[^>]*start="([0-9.]+)"[^>]*dur="([0-9.]+)"[^>]*>(.*?)</text>", Pattern.DOTALL).matcher(raw);
             while (m.find()) {
                 try {
                     long st = (long) (Double.parseDouble(m.group(1)) * 1000.0);
@@ -2994,7 +2990,7 @@ public class PlayerActivity extends Activity {
 
     private static String unescapeHtml(String s) {
         return s.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
-                .replace("&quot;", "\"").replace("&#39;", "'");
+                .replace("&quot;", """).replace("&#39;", "'");
     }
 
     @Override

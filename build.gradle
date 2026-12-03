@@ -1,0 +1,102 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+def rootManifest = file('AndroidManifest.xml')
+def manifestXml = new XmlSlurper(false, false).parse(rootManifest)
+def parsedVersionCode = (manifestXml.'@android:versionCode'.toString() ?: '55').toInteger()
+def parsedVersionName = manifestXml.'@android:versionName'.toString() ?: '8.3'
+
+// Generate a clean AGP 8.x manifest (strips package & uses-sdk) while leaving root AndroidManifest.xml untouched for build.sh
+def gradleManifestDir = file("${buildDir}/gradle-manifest")
+def gradleManifestFile = new File(gradleManifestDir, "AndroidManifest.xml")
+gradleManifestDir.mkdirs()
+def cleanedManifest = rootManifest.getText('UTF-8')
+        .replaceAll('\s+package="[^"]*"', '')
+        .replaceAll('\s+android:versionCode="[^"]*"', '')
+        .replaceAll('\s+android:versionName="[^"]*"', '')
+        .replaceAll('(?s)<uses-sdk[^>]*/>', '')
+gradleManifestFile.setText(cleanedManifest, 'UTF-8')
+
+android {
+    namespace 'com.kaitube'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.kaitube"
+        minSdk 29
+        targetSdk 35
+        versionCode parsedVersionCode
+        versionName parsedVersionName
+    }
+
+    sourceSets {
+        main {
+            manifest.srcFile gradleManifestFile
+            java.srcDirs = ['src']
+            res.srcDirs = ['res']
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+        }
+        debug {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    // Required by F-Droid: strip Google's encrypted DependencyInfoBlock from APK signing block
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+
+    packaging {
+        resources {
+            excludes += [
+                'META-INF/LICENSE*',
+                'META-INF/NOTICE*',
+                'META-INF/DEPENDENCIES',
+                'META-INF/*.kotlin_module'
+            ]
+        }
+    }
+}
+
+dependencies {
+    def media3Version = '1.4.1'
+    implementation "androidx.media3:media3-common:${media3Version}"
+    implementation "androidx.media3:media3-container:${media3Version}"
+    implementation "androidx.media3:media3-database:${media3Version}"
+    implementation "androidx.media3:media3-datasource:${media3Version}"
+    implementation "androidx.media3:media3-datasource-okhttp:${media3Version}"
+    implementation "androidx.media3:media3-decoder:${media3Version}"
+    implementation "androidx.media3:media3-exoplayer:${media3Version}"
+    implementation "androidx.media3:media3-exoplayer-dash:${media3Version}"
+    implementation "androidx.media3:media3-exoplayer-hls:${media3Version}"
+    implementation "androidx.media3:media3-extractor:${media3Version}"
+    implementation "androidx.media3:media3-session:${media3Version}"
+
+    implementation 'com.github.TeamNewPipe:NewPipeExtractor:v0.26.4'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    implementation 'com.squareup.okio:okio-jvm:3.6.0'
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib:1.9.22'
+    implementation 'org.jsoup:jsoup:1.18.1'
+    implementation 'com.grack:nanojson:1.9'
+    implementation 'org.mozilla:rhino:1.7.15'
+    implementation 'com.google.guava:guava:33.2.1-android'
+    implementation 'androidx.annotation:annotation:1.8.2'
+}

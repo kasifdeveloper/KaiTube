@@ -15,7 +15,7 @@ PLATFORM="$SDK/platforms/android-35/android.jar"
 R8_JAR="${R8_JAR:-/scratch/work/dl/r8.jar}"
 KS="${KEYSTORE:-/scratch/work/kaitube.keystore}"
 OUT_DIR="${OUT_DIR:-/scratch/output}"
-VERSION="8.0"
+VERSION="8.3"
 
 export PATH="$JAVA_HOME/bin:$PATH"
 export JAVA_TOOL_OPTIONS="-Xmx512m -Xms64m -Xss1m -XX:+UseSerialGC -XX:MaxMetaspaceSize=192m"

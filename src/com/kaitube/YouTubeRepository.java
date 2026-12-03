@@ -1226,7 +1226,7 @@ public final class YouTubeRepository {
                             java.time.format.DateTimeFormatter dtf = java.time.format.DateTimeFormatter.ofPattern(
                                     "MMM d, yyyy 'at' h:mm a", Locale.ENGLISH);
                             details.uploadDateExact = localZdt.format(dtf);
-                            if (details.video.uploadDate.isEmpty() || details.video.uploadDate.matches("\\d{4}-\\d{2}-\\d{2}.*")) {
+                            if (details.video.uploadDate.isEmpty() || details.video.uploadDate.matches("\d{4}-\d{2}-\d{2}.*")) {
                                 long days = Math.max(0L, java.time.Duration.between(odt, java.time.OffsetDateTime.now()).toDays());
                                 if (days == 0L) details.video.uploadDate = "Today";
                                 else if (days == 1L) details.video.uploadDate = "1 day ago";

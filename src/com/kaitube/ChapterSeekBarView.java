@@ -19,10 +19,6 @@ public class ChapterSeekBarView extends View {
         void onSeek(long targetMs);
     }
 
-    public interface OnSeekListener {
-        void onSeekTo(long posMs);
-    }
-
     private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint bufPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint playPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -36,7 +32,6 @@ public class ChapterSeekBarView extends View {
     private long bufferedMs = 0L;
     private boolean dragging = false;
     private SeekListener seekListener;
-    private OnSeekListener onSeekListener;
 
     public ChapterSeekBarView(Context ctx) {
         super(ctx);
@@ -51,17 +46,6 @@ public class ChapterSeekBarView extends View {
 
     public void setSeekListener(SeekListener l) {
         this.seekListener = l;
-    }
-
-    public void setOnSeekListener(OnSeekListener l) {
-        this.onSeekListener = l;
-    }
-
-    public void setAccentColor(int accent) {
-        playPaint.setColor(accent);
-        thumbPaint.setColor(accent);
-        glowPaint.setColor(ThemeManager.withAlpha(accent, 75));
-        invalidate();
     }
 
     public void setChapters(List<KaiTubeModels.ChapterItem> chapters) {
@@ -144,9 +128,6 @@ public class ChapterSeekBarView extends View {
                 positionMs = target;
                 if (seekListener != null) {
                     seekListener.onSeek(target);
-                }
-                if (onSeekListener != null) {
-                    onSeekListener.onSeekTo(target);
                 }
                 invalidate();
                 return true;

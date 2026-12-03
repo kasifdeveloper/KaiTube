@@ -332,10 +332,6 @@ public final class UiKit {
     /**
      * Exact .btn-primary from KaiTube-UI-Design.html: height 50dp, 14dp radius, accent red fill.
      */
-    public static TextView primaryButton(Context ctx, String text) {
-        return primaryButton(ctx, text, null);
-    }
-
     public static TextView primaryButton(Context ctx, String text, final Runnable onClick) {
         TextView tv = label(ctx, text, 14.5f, 0xFFFFFFFF, fontBold(ctx));
         tv.setGravity(Gravity.CENTER);

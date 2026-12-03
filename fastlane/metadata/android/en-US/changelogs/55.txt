@@ -1,0 +1,5 @@
+- New 3-step matte onboarding with live theme and default quality selection
+- Improved 4K and 2K 60fps buffering with 64 MB buffer ceiling and adaptive chunking
+- Persistent aspect ratio, pinch-zoom, and fullscreen brightness across minimize and rotation
+- Faster tap-to-play with scroll-stop visible prefetch and touch-down pre-warm
+- Full-width search cards, matching channel cards, and topic-locked continuation

@@ -1,0 +1,10 @@
+KaiTube is a lightweight, open-source Android client for YouTube built in pure Java with AndroidX Media3 (ExoPlayer) and NewPipeExtractor.
+
+Features:
+- Ad-free, tracker-free playback with no Google account required
+- Up to 4K 60fps video playback with adaptive buffering and Picture-in-Picture (PiP)
+- Background audio playback and Audio-Only mode
+- Offline video and M4A audio downloads saved locally on your device
+- On-device subscriptions, watch history, playlists, and personalized feed recommendations
+- Dark, AMOLED, and Light themes with customizable default quality and aspect ratio memory
+- Clean long-form video experience without Shorts clutter

@@ -1,0 +1,31 @@
+AntiFeatures:
+  NonFreeNet:
+    en-US: Connects to YouTube, a proprietary network service.
+
+Categories:
+  - Multimedia
+  - Internet
+
+License: GPL-3.0-or-later
+AuthorName: Kasif Reza
+AuthorEmail: kasifdeveloper@gmail.com
+SourceCode: https://github.com/kasifdeveloper/KaiTube
+IssueTracker: https://github.com/kasifdeveloper/KaiTube/issues
+Changelog: https://github.com/kasifdeveloper/KaiTube/releases
+
+AutoName: KaiTube
+
+RepoType: git
+Repo: https://github.com/kasifdeveloper/KaiTube.git
+
+Builds:
+  - versionName: '8.3'
+    versionCode: 55
+    commit: v8.3
+    gradle:
+      - yes
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: '8.3'
+CurrentVersionCode: 55

@@ -176,7 +176,6 @@ public final class KaiTubeModels {
         public String audioStreamUrl = "";
         public String subtitleUrl = "";
         public boolean audioOnly;
-        public boolean saveToPhoneStorage;
         public String localPath = "";
         public String localSubPath = "";
         public long totalBytes;
@@ -184,17 +183,5 @@ public final class KaiTubeModels {
         public long speedBytesPerSec;
         public int status;
         public long durationSec;
-
-        /** Completed percentage of this download, clamped to 0-100. */
-        public int progressPercent() {
-            if (totalBytes <= 0) {
-                return 0;
-            }
-            long pct = (downloadedBytes * 100L) / totalBytes;
-            if (pct < 0) {
-                return 0;
-            }
-            return (int) Math.min(100L, pct);
-        }
     }
 }
