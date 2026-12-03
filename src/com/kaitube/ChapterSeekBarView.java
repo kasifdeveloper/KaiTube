@@ -19,6 +19,10 @@ public class ChapterSeekBarView extends View {
         void onSeek(long targetMs);
     }
 
+    public interface OnSeekListener {
+        void onSeekTo(long posMs);
+    }
+
     private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint bufPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint playPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -46,6 +50,22 @@ public class ChapterSeekBarView extends View {
 
     public void setSeekListener(SeekListener l) {
         this.seekListener = l;
+    }
+
+    public void setOnSeekListener(final OnSeekListener l) {
+        this.seekListener = l == null ? null : new SeekListener() {
+            @Override
+            public void onSeek(long targetMs) {
+                l.onSeekTo(targetMs);
+            }
+        };
+    }
+
+    public void setAccentColor(int accent) {
+        playPaint.setColor(accent);
+        thumbPaint.setColor(accent);
+        glowPaint.setColor(ThemeManager.withAlpha(accent, 75));
+        invalidate();
     }
 
     public void setChapters(List<KaiTubeModels.ChapterItem> chapters) {

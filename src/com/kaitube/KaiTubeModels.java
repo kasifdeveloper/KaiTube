@@ -181,7 +181,14 @@ public final class KaiTubeModels {
         public long totalBytes;
         public long downloadedBytes;
         public long speedBytesPerSec;
+        public boolean saveToPhoneStorage;
         public int status;
         public long durationSec;
+
+        public int progressPercent() {
+            if (status == STATUS_COMPLETED) return 100;
+            if (totalBytes <= 0L) return 0;
+            return (int) Math.min(100L, Math.max(0L, (downloadedBytes * 100L) / totalBytes));
+        }
     }
 }
