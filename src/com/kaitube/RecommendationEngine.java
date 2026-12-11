@@ -312,24 +312,25 @@ public final class RecommendationEngine {
                 || ThemeManager.isIncognito(ctx) || isLearningPaused(ctx)) {
             return;
         }
-        List<KaiTubeModels.VideoItem> pool = loadRelatedPool(ctx);
+        long now = System.currentTimeMillis();
+        List<PoolEntry> pool = loadRelatedPoolEntries(ctx);
         Set<String> seen = new HashSet<>();
-        List<KaiTubeModels.VideoItem> merged = new ArrayList<>();
+        List<PoolEntry> merged = new ArrayList<>();
 
         int take = Math.min(20, related.size());
         for (int i = 0; i < take; i++) {
             KaiTubeModels.VideoItem v = related.get(i);
             if (v != null && v.id != null && !v.id.isEmpty() && !v.isLive && seen.add(v.id)) {
-                merged.add(v);
+                merged.add(new PoolEntry(v, now));
             }
         }
-        for (KaiTubeModels.VideoItem old : pool) {
-            if (merged.size() >= 120) break;
-            if (old != null && old.id != null && seen.add(old.id)) {
+        for (PoolEntry old : pool) {
+            if (merged.size() >= 80) break;
+            if (old != null && old.item != null && old.item.id != null && seen.add(old.item.id)) {
                 merged.add(old);
             }
         }
-        saveRelatedPool(ctx, merged);
+        saveRelatedPoolEntries(ctx, merged);
     }
 
     public static void recordWatchSignal(Context ctx, KaiTubeModels.VideoItem item, float completionRatio) {
@@ -640,14 +641,42 @@ public final class RecommendationEngine {
         return list.size() > limit ? list.subList(0, limit) : list;
     }
 
+    private static final long RELATED_POOL_TTL_MS = 90L * 60L * 1000L; // 90 min max so views & upload times never go stale
+
+    private static final class PoolEntry {
+        final KaiTubeModels.VideoItem item;
+        final long ts;
+
+        PoolEntry(KaiTubeModels.VideoItem item, long ts) {
+            this.item = item;
+            this.ts = ts;
+        }
+    }
+
     private static List<KaiTubeModels.VideoItem> loadRelatedPool(Context ctx) {
-        List<KaiTubeModels.VideoItem> out = new ArrayList<>();
+        List<PoolEntry> entries = loadRelatedPoolEntries(ctx);
+        List<KaiTubeModels.VideoItem> out = new ArrayList<>(entries.size());
+        for (PoolEntry e : entries) {
+            out.add(e.item);
+        }
+        return out;
+    }
+
+    private static List<PoolEntry> loadRelatedPoolEntries(Context ctx) {
+        List<PoolEntry> out = new ArrayList<>();
         String raw = recPrefs(ctx).getString(KEY_RELATED_POOL, "[]");
+        long now = System.currentTimeMillis();
+        boolean pruned = false;
         try {
             JSONArray arr = new JSONArray(raw);
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.optJSONObject(i);
                 if (o == null) continue;
+                long ts = o.optLong("ts", 0L);
+                if (ts <= 0L || (now - ts) > RELATED_POOL_TTL_MS) {
+                    pruned = true;
+                    continue;
+                }
                 KaiTubeModels.VideoItem v = new KaiTubeModels.VideoItem();
                 v.id = o.optString("id");
                 v.url = o.optString("url");
@@ -659,17 +688,22 @@ public final class RecommendationEngine {
                 v.durationSec = o.optLong("dur");
                 v.viewCount = o.optLong("views");
                 v.uploadDate = o.optString("date");
-                if (v.id != null && !v.id.isEmpty()) out.add(v);
+                if (v.id != null && !v.id.isEmpty()) out.add(new PoolEntry(v, ts));
             }
         } catch (Throwable ignored) {
+        }
+        if (pruned) {
+            saveRelatedPoolEntries(ctx, out);
         }
         return out;
     }
 
-    private static void saveRelatedPool(Context ctx, List<KaiTubeModels.VideoItem> pool) {
+    private static void saveRelatedPoolEntries(Context ctx, List<PoolEntry> pool) {
         JSONArray arr = new JSONArray();
         try {
-            for (KaiTubeModels.VideoItem v : pool) {
+            for (PoolEntry e : pool) {
+                if (e == null || e.item == null) continue;
+                KaiTubeModels.VideoItem v = e.item;
                 JSONObject o = new JSONObject();
                 o.put("id", v.id != null ? v.id : "");
                 o.put("url", v.url != null ? v.url : "");
@@ -681,6 +715,7 @@ public final class RecommendationEngine {
                 o.put("dur", v.durationSec);
                 o.put("views", v.viewCount);
                 o.put("date", v.uploadDate != null ? v.uploadDate : "");
+                o.put("ts", e.ts);
                 arr.put(o);
             }
         } catch (Throwable ignored) {

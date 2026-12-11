@@ -1080,6 +1080,7 @@ public final class YouTubeRepository {
             String key = (chip == null || chip.isEmpty() ? "all" : chip.toLowerCase(Locale.ENGLISH)).replaceAll("[^a-z0-9_]", "_");
             java.io.File f = new java.io.File(ctx.getCacheDir(), "feed_cache_" + key + ".json");
             if (!f.exists() || f.length() == 0) return out;
+            if (System.currentTimeMillis() - f.lastModified() > 20L * 60L * 1000L) return out;
             byte[] buf = new byte[(int) f.length()];
             java.io.FileInputStream fis = new java.io.FileInputStream(f);
             int n = fis.read(buf);

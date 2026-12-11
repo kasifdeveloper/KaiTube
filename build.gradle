@@ -4,8 +4,8 @@ plugins {
 
 def rootManifest = file('AndroidManifest.xml')
 def manifestXml = new XmlSlurper(false, false).parse(rootManifest)
-def parsedVersionCode = (manifestXml.'@android:versionCode'.toString() ?: '55').toInteger()
-def parsedVersionName = manifestXml.'@android:versionName'.toString() ?: '8.3'
+def parsedVersionCode = (manifestXml.'@android:versionCode'.toString() ?: '56').toInteger()
+def parsedVersionName = manifestXml.'@android:versionName'.toString() ?: '8.3.1'
 
 // Generate a clean AGP 8.x manifest (strips package & uses-sdk) while leaving root AndroidManifest.xml untouched for build.sh
 def gradleManifestDir = file("${buildDir}/gradle-manifest")
