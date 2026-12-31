@@ -1,5 +1,5 @@
 plugins {
-    id 'com.android.application' version '8.7.3'
+    id 'com.android.application' version '8.9.2'
 }
 
 def rootManifest = file('AndroidManifest.xml')
@@ -20,7 +20,7 @@ gradleManifestFile.setText(cleanedManifest, 'UTF-8')
 
 android {
     namespace 'com.kaitube'
-    compileSdk 35
+    compileSdk 36
 
     defaultConfig {
         applicationId "com.kaitube"
@@ -35,6 +35,7 @@ android {
             manifest.srcFile gradleManifestFile
             java.srcDirs = ['src']
             res.srcDirs = ['res']
+            jniLibs.srcDirs = ['jniLibs']
         }
     }
 
@@ -49,8 +50,8 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_1_8
-        targetCompatibility JavaVersion.VERSION_1_8
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
     }
 
     // Required by F-Droid: strip Google's encrypted DependencyInfoBlock from APK signing block
@@ -77,7 +78,7 @@ android {
 }
 
 dependencies {
-    def media3Version = '1.4.1'
+    def media3Version = '1.11.1'
     implementation "androidx.media3:media3-common:${media3Version}"
     implementation "androidx.media3:media3-container:${media3Version}"
     implementation "androidx.media3:media3-database:${media3Version}"
@@ -90,12 +91,15 @@ dependencies {
     implementation "androidx.media3:media3-extractor:${media3Version}"
     implementation "androidx.media3:media3-session:${media3Version}"
 
-    implementation 'com.github.TeamNewPipe:NewPipeExtractor:v0.26.4'
+    implementation 'com.github.TeamNewPipe:NewPipeExtractor:v0.27.1'
+    implementation 'com.github.TeamNewPipe:nanojson:e9d656ddb49a412a5a0a5d5ef20ca7ef09549996'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     implementation 'com.squareup.okio:okio-jvm:3.6.0'
-    implementation 'org.jetbrains.kotlin:kotlin-stdlib:1.9.22'
-    implementation 'org.jsoup:jsoup:1.18.1'
-    implementation 'org.mozilla:rhino:1.7.15'
-    implementation 'com.google.guava:guava:33.2.1-android'
-    implementation 'androidx.annotation:annotation:1.8.2'
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.0.20'
+    implementation 'org.jsoup:jsoup:1.24.1'
+    implementation 'com.google.protobuf:protobuf-javalite:4.36.2'
+    implementation 'org.mozilla:rhino:1.8.1'
+    implementation 'org.mozilla:rhino-engine:1.8.1'
+    implementation 'com.google.guava:guava:33.3.1-android'
+    implementation 'androidx.annotation:annotation:1.9.1'
 }
