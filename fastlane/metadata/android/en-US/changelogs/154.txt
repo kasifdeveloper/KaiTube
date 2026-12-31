@@ -1,0 +1,5 @@
+- Music Hub with taste graph, synced lyrics (lrclib.net), and CSV playlist import
+- 5-band Equalizer with Bass Boost, 10 presets, and offline music storage
+- 12 adaptive player themes, Wallpaper Editor, 12 widget styles, and 9 launcher icons
+- In-app GitHub Releases updater with SHA-256 check and pre-release toggle
+- PO token support (libpot.so), Media3 1.11.1, and NewPipeExtractor v0.27.1

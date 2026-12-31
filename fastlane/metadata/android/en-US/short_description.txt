@@ -1,1 +1,1 @@
-Lightweight, privacy-focused YouTube client with 4K playback and offline saves
+Ad-free YouTube & Music client with 4K playback, lyrics, themes & widgets

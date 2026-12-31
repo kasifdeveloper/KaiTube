@@ -19,13 +19,16 @@ RepoType: git
 Repo: https://github.com/kasifdeveloper/KaiTube.git
 
 Builds:
-  - versionName: '8.3.1'
-    versionCode: 56
-    commit: v8.3.1
+  # Points to the Gradle build fix commit (b8f6477) rather than the earlier v8.35.0 tag (bc6d0c5).
+  # Note: official F-Droid builds disallow prebuilt native binaries (jniLibs/*/libpot.so);
+  # build libpot.so from source or strip it before submitting upstream.
+  - versionName: '8.35.0'
+    versionCode: 154
+    commit: b8f64777db586772905ae32e93f46ea913ad7531
     gradle:
       - yes
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: '8.3.1'
-CurrentVersionCode: 56
+CurrentVersion: '8.35.0'
+CurrentVersionCode: 154
