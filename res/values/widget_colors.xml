@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_monet_surface">#CDEAE7</color>
+    <color name="widget_monet_surface_alt">#A9D5D1</color>
+    <color name="widget_monet_accent">#00504E</color>
+    <color name="widget_monet_on_surface">#00201F</color>
+    <color name="widget_monet_on_accent">#FFFFFF</color>
+    <color name="widget_monet_wave_rest">#8FBFBB</color>
+    <color name="widget_monet_capsule_outer">#2A3132</color>
+    <color name="widget_monet_capsule_inner">#33484A</color>
+    <color name="widget_monet_capsule_play">#414D4E</color>
+    <color name="widget_monet_capsule_ink">#D6E6E4</color>
+    <color name="widget_monet_capsule_on_play">#D6E6E4</color>
+    <color name="widget_monet_nothing_card">#F2F2F2</color>
+    <color name="widget_monet_nothing_ink">#000000</color>
+    <color name="widget_monet_nothing_dots">#666666</color>
+    <color name="widget_monet_bento_pod">#1A2425</color>
+    <color name="widget_monet_bento_rim">#D6E6E4</color>
+    <color name="widget_monet_secondary_container">#D3E4FF</color>
+    <color name="widget_monet_tertiary_container">#FFD8E4</color>
+</resources>

@@ -24,6 +24,7 @@ import java.util.Locale;
 public class HistoryActivity extends Activity {
 
     private LinearLayout listBox;
+    private MiniPlayerHost miniPlayerHost;
     private final List<KaiTubeModels.VideoItem> allHistory = new ArrayList<>();
     private String searchQuery = "";
 
@@ -38,7 +39,7 @@ public class HistoryActivity extends Activity {
 
         TextView clearAll = UiKit.pillButton(this, "Clear all", false);
         clearAll.setOnClickListener(new View.OnClickListener() {
-            @Override
+    @Override
             public void onClick(View v) {
                 KaiTubeDb.get(HistoryActivity.this).clearHistory();
                 allHistory.clear();
@@ -72,17 +73,17 @@ public class HistoryActivity extends Activity {
         input.setPadding(UiKit.dp(this, 10), 0, UiKit.dp(this, 6), 0);
         input.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
         input.addTextChangedListener(new TextWatcher() {
-            @Override
+    @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
             }
 
-            @Override
+    @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
                 searchQuery = s != null ? s.toString().trim().toLowerCase(Locale.ENGLISH) : "";
                 renderHistory();
             }
 
-            @Override
+    @Override
             public void afterTextChanged(Editable s) {
             }
         });
@@ -93,20 +94,21 @@ public class HistoryActivity extends Activity {
         sv.setVerticalScrollBarEnabled(false);
         listBox = new LinearLayout(this);
         listBox.setOrientation(LinearLayout.VERTICAL);
-        listBox.setPadding(0, 0, 0, UiKit.dp(this, 36));
+        listBox.setPadding(0, 0, 0, UiKit.dp(this, 96));
         sv.addView(listBox);
         root.addView(sv, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         setContentView(root);
+        miniPlayerHost = MiniPlayerHost.attach(this);
         reloadFromDb();
-    }
+            }
 
     private void reloadFromDb() {
-        allHistory.clear();
-        allHistory.addAll(KaiTubeDb.get(this).getHistory(150));
-        renderHistory();
-    }
+                allHistory.clear();
+        allHistory.addAll(KaiTubeDb.get(this).getHistory(200));
+                renderHistory();
+            }
 
     private void renderHistory() {
         listBox.removeAllViews();
@@ -122,41 +124,41 @@ public class HistoryActivity extends Activity {
             rowWrap.setGravity(Gravity.CENTER_VERTICAL);
 
             LinearLayout card = VideoCardBuilder.compactRow(this, item, 0, new VideoCardBuilder.VideoActions() {
-                @Override
+    @Override
                 public void onPlay(KaiTubeModels.VideoItem v) {
                     VideoCardBuilder.openPlayer(HistoryActivity.this, v);
-                }
+            }
 
-                @Override
+    @Override
                 public void onMore(KaiTubeModels.VideoItem v) {
                     KaiTubeDb.get(HistoryActivity.this).deleteHistoryItem(v.id);
-                    reloadFromDb();
+        reloadFromDb();
                     Toast.makeText(HistoryActivity.this, "Removed from history", Toast.LENGTH_SHORT).show();
-                }
+            }
 
-                @Override
+    @Override
                 public void onChannel(KaiTubeModels.VideoItem v) {
                     VideoCardBuilder.openChannel(HistoryActivity.this, v.channelUrl, v.channelName);
-                }
-            });
+            }
+        });
             card.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             rowWrap.addView(card);
 
             ImageView delBtn = UiKit.iconButton(this, R.drawable.ic_close, 16, 36,
                     ThemeManager.textMuted(this), new Runnable() {
-                        @Override
+    @Override
                         public void run() {
                             KaiTubeDb.get(HistoryActivity.this).deleteHistoryItem(item.id);
-                            reloadFromDb();
-                        }
-                    });
+        reloadFromDb();
+            }
+        });
             LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(UiKit.dp(this, 36), UiKit.dp(this, 36));
             dlp.setMarginEnd(UiKit.dp(this, 6));
             rowWrap.addView(delBtn, dlp);
 
             listBox.addView(rowWrap);
             shown++;
-        }
+            }
 
         if (shown == 0) {
             TextView empty = UiKit.label(this,
@@ -165,12 +167,32 @@ public class HistoryActivity extends Activity {
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(UiKit.dp(this, 24), UiKit.dp(this, 60), UiKit.dp(this, 24), 0);
             listBox.addView(empty);
-        }
+            }
+            }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        ThemeManager.styleWindow(this);
+        reloadFromDb();
+        if (miniPlayerHost != null) miniPlayerHost.onResume();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (miniPlayerHost != null) miniPlayerHost.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (miniPlayerHost != null) miniPlayerHost.onDestroy();
+        super.onDestroy();
     }
 
     @Override
     public void finish() {
         super.finish();
         AnimKit.transitionPop(this);
-    }
-}
+            }
+            }

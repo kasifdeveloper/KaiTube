@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import java.io.File;
+import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.Outline;
 import android.graphics.PorterDuff;
@@ -51,6 +52,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -62,6 +64,9 @@ import java.util.Set;
  */
 public class MainActivity extends Activity {
 
+    public static final String EXTRA_SEARCH_QUERY = "search_query";
+
+    private static boolean coldSplashDone = false;
     private static final int TAB_HOME = 0;
     private static final int TAB_SUBS = 1;
     private static final int TAB_DOWNLOADS = 2;
@@ -75,9 +80,26 @@ public class MainActivity extends Activity {
             R.drawable.ic_home, R.drawable.ic_subs, R.drawable.ic_download, R.drawable.ic_library
     };
     private static final String[] NAV_LABELS = {"Home", "Subscriptions", "Downloads", "Library"};
+    private static final int[] MUSIC_NAV_ICONS = {
+            R.drawable.ic_music, R.drawable.ic_explore, R.drawable.ic_search, R.drawable.ic_library
+    };
+    private static final String[] MUSIC_NAV_LABELS = {"Home", "Explore", "Search", "Library"};
+    private boolean musicMode = false;
+    private int lastVideoTab = TAB_HOME;
+    private int lastMusicTab = 0;
+    private MusicHubController musicHub;
+    private FrameLayout musicMiniBar;
+    private ImageView musicMiniArt;
+    private TextView musicMiniTitle;
+    private TextView musicMiniArtist;
+    private ImageView musicMiniPlayBtn;
+    private View musicMiniProgFill;
+    private String lastMusicMiniId = "";
 
     private FrameLayout root;
     private FrameLayout contentHost;
+    private FrameLayout paneHost;
+    private final List<AppPane> paneStack = new ArrayList<>();
     private LinearLayout bottomNav;
     private FrameLayout miniPlayerWrap;
     private TextureView miniTextureView;
@@ -95,14 +117,17 @@ public class MainActivity extends Activity {
     private final Runnable miniPlayerTicker = new Runnable() {
         @Override
         public void run() {
-            if (miniPlayerWrap != null && miniPlayerWrap.getVisibility() == View.VISIBLE) {
+            boolean vidVis = miniPlayerWrap != null && miniPlayerWrap.getVisibility() == View.VISIBLE;
+            boolean musVis = musicMiniBar != null && musicMiniBar.getVisibility() == View.VISIBLE;
+            boolean hasActive = PlayerEngine.get(MainActivity.this).getCurrentVideo() != null;
+            if (vidVis || musVis || hasActive) {
                 refreshMiniPlayer();
             }
             if (activeTab == TAB_DOWNLOADS && !searchOverlayOpen && activeDownloadsListBox != null) {
                 renderEmbeddedDownloads(activeDownloadsListBox);
             }
             mainHandler.postDelayed(this, 1000);
-        }
+            }
     };
 
     private final ImageView[] navIcons = new ImageView[4];
@@ -127,6 +152,8 @@ public class MainActivity extends Activity {
     private final Map<String, KaiTubeModels.FeedPage> sessionHomePages = new HashMap<>();
     private int savedHomeScrollY = 0;
     private LinearLayout activeHomeFeedContainer;
+    private LinearLayout activeContinueRailWrap;
+    private String lastContinueWatchingSig = "";
     private LinearLayout activeHomeLoadMoreFooter;
     private ScrollView activeHomeScrollView;
 
@@ -137,7 +164,10 @@ public class MainActivity extends Activity {
     private String selectedSearchFilter = "All";
     private final List<KaiTubeModels.VideoItem> cachedSearchItems = new ArrayList<>();
     private final List<KaiTubeModels.ChannelData> cachedSearchChannels = new ArrayList<>();
+    private final List<KaiTubeModels.RemotePlaylistItem> cachedSearchPlaylists = new ArrayList<>();
     private LinearLayout activeSearchResultsBox;
+    private EditText activeSearchInput;
+    private LinearLayout activeSearchPage;
     private LinearLayout activeSearchFooter;
     private Runnable pendingViewportPrefetch;
 
@@ -145,38 +175,38 @@ public class MainActivity extends Activity {
         if (container == null) return;
         if (pendingViewportPrefetch != null) {
             mainHandler.removeCallbacks(pendingViewportPrefetch);
-        }
+            }
         pendingViewportPrefetch = new Runnable() {
-            @Override
-            public void run() {
+        @Override
+        public void run() {
                 if (isFinishing() || YouTubeRepository.isPrefetchPaused()) return;
                 List<KaiTubeModels.VideoItem> visible = UiKit.collectVisibleVideos(container, 3);
                 if (!visible.isEmpty()) {
                     YouTubeRepository.prefetchViewport(visible);
-                }
             }
-        };
+            }
+    };
         mainHandler.postDelayed(pendingViewportPrefetch, 200L);
-    }
+            }
 
     private final VideoCardBuilder.VideoActions videoActions = new VideoCardBuilder.VideoActions() {
         @Override
         public void onPlay(KaiTubeModels.VideoItem item) {
             VideoCardBuilder.openPlayer(MainActivity.this, item);
-        }
+            }
 
         @Override
         public void onMore(KaiTubeModels.VideoItem item) {
             showVideoMenu(item);
-        }
+            }
 
         @Override
         public void onChannel(KaiTubeModels.VideoItem item) {
             VideoCardBuilder.openChannel(MainActivity.this, item.channelUrl, item.channelName);
-        }
+            }
     };
 
-    @Override
+        @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         ThemeManager.styleWindow(this);
@@ -184,7 +214,7 @@ public class MainActivity extends Activity {
             startActivity(new Intent(this, OnboardingActivity.class));
             finish();
             return;
-        }
+            }
         topInsetPx = UiKit.statusBarHeight(this);
         ImageLoader.init(this);
         YouTubeRepository.runStartupWarmups();
@@ -196,39 +226,513 @@ public class MainActivity extends Activity {
         root.addView(contentHost, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
+        paneHost = new FrameLayout(this);
+        paneHost.setElevation(UiKit.dp(this, 6));
+        paneHost.setVisibility(View.GONE);
+        root.addView(paneHost, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
         buildMiniPlayerBar();
+        buildMusicMiniBar();
         buildBottomNav();
         setupInsets();
         setContentView(root);
+        if (Build.VERSION.SDK_INT >= 31 && !coldSplashDone) {
+            coldSplashDone = true;
+            final long splashReleaseAt = android.os.SystemClock.uptimeMillis() + 920L;
+            final View contentView = findViewById(android.R.id.content);
+            if (contentView != null) {
+                contentView.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+        @Override
+                    public boolean onPreDraw() {
+                        if (android.os.SystemClock.uptimeMillis() >= splashReleaseAt) {
+                            contentView.getViewTreeObserver().removeOnPreDrawListener(this);
+                        return true;
+            }
+                return false;
+            }
+        });
+            }
+            }
 
         visualSignature = currentVisualSignature();
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1001);
+            }
+        musicHub = new MusicHubController(MainActivity.this, new MusicHubController.ModeSwitchHost() {
+        @Override
+            public void onSwitchToVideoMode() {
+                setMusicMode(false);
+            }
+        @Override
+            public int getTopInsetPx() {
+                return topInsetPx;
+            }
+        @Override
+            public void setCurrentHeaderView(View header) {
+                currentHeaderView = header;
+            }
+        });
+        android.content.SharedPreferences appPrefs = getSharedPreferences("kaitube_prefs", MODE_PRIVATE);
+        boolean hasExplicitTab = getIntent() != null && getIntent().hasExtra("open_tab");
+        if (hasExplicitTab) {
+            int initTab = getIntent().getIntExtra("open_tab", TAB_HOME);
+            selectTab(initTab >= 0 && initTab <= 3 ? initTab : TAB_HOME);
+        } else {
+            boolean savedMusicMode = appPrefs.getBoolean("last_app_mode_music", false);
+            lastMusicTab = 0;
+            lastVideoTab = TAB_HOME;
+            this.musicMode = savedMusicMode;
+            int[] initIcons = savedMusicMode ? MUSIC_NAV_ICONS : NAV_ICONS;
+            String[] initLabels = savedMusicMode ? MUSIC_NAV_LABELS : NAV_LABELS;
+            for (int i = 0; i < 4; i++) {
+                navIcons[i].setImageResource(initIcons[i]);
+                navLabels[i].setText(initLabels[i]);
+            }
+            selectTab(TAB_HOME);
+            }
+        String initSearch = getIntent() != null ? getIntent().getStringExtra(EXTRA_SEARCH_QUERY) : null;
+        if (initSearch != null && !initSearch.trim().isEmpty()) {
+            openSearchOverlayWithQuery(initSearch.trim());
         }
-        int initTab = getIntent() != null ? getIntent().getIntExtra("open_tab", TAB_HOME) : TAB_HOME;
-        selectTab(initTab >= 0 && initTab <= 3 ? initTab : TAB_HOME);
-    }
+        final Intent startIntent = getIntent();
+        if (startIntent != null && startIntent.hasExtra(KaiTubeWidgetHelper.EXTRA_WIDGET_TARGET)) {
+            root.post(new Runnable() {
+                @Override
+                public void run() {
+                    handleWidgetIntent(startIntent);
+                }
+            });
+        }
+        mainHandler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                AppUpdateManager.checkOnStartup(MainActivity.this);
+            }
+        }, 2500L);
+            }
 
-    @Override
+        @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
         if (intent != null) {
+            if (intent.hasExtra(KaiTubeWidgetHelper.EXTRA_WIDGET_TARGET)) {
+                handleWidgetIntent(intent);
+                return;
+            }
+            String searchQuery = intent.getStringExtra(EXTRA_SEARCH_QUERY);
+            if (searchQuery != null && !searchQuery.trim().isEmpty()) {
+                openSearchOverlayWithQuery(searchQuery.trim());
+                return;
+            }
             int openTab = intent.getIntExtra("open_tab", -1);
             if (openTab >= 0 && openTab <= 3) {
                 searchOverlayOpen = false;
                 selectTab(openTab);
             }
+            }
+            }
+
+    private void handleWidgetIntent(Intent intent) {
+        if (intent == null) return;
+        String target = intent.getStringExtra(KaiTubeWidgetHelper.EXTRA_WIDGET_TARGET);
+        intent.removeExtra(KaiTubeWidgetHelper.EXTRA_WIDGET_TARGET);
+        if (target == null || target.isEmpty()) return;
+        if (KaiTubeWidgetHelper.TARGET_SEARCH.equals(target)) {
+            openSearchOverlay();
+            return;
+        }
+        if (KaiTubeWidgetHelper.TARGET_MOOD_PLAY.equals(target)) {
+            final String moodQ = intent.getStringExtra(KaiTubeWidgetHelper.EXTRA_MOOD_QUERY);
+            intent.removeExtra(KaiTubeWidgetHelper.EXTRA_MOOD_QUERY);
+            setMusicMode(true);
+            if (moodQ != null && !moodQ.trim().isEmpty()) {
+                android.widget.Toast.makeText(this, "Starting mix…", android.widget.Toast.LENGTH_SHORT).show();
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            final MusicModels.SearchResults res = MusicInnerTubeClient.get(MainActivity.this)
+                                    .searchFast(moodQ.trim(), MusicInnerTubeClient.FILTER_SONG);
+                            if (res != null && !res.tracks.isEmpty()) {
+                                runOnUiThread(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        if (!isFinishing()) {
+                                            MusicUiBuilder.playTrack(MainActivity.this, res.tracks.get(0), res.tracks, 0);
+                                        }
+                                    }
+                                });
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+                }).start();
+            }
+            return;
+        }
+        if (KaiTubeWidgetHelper.TARGET_SHUFFLE_ALL.equals(target)) {
+            setMusicMode(true);
+            java.util.List<MusicModels.Track> pool = new java.util.ArrayList<>();
+            try {
+                java.util.List<MusicModels.Track> liked = KaiTubeDb.get(this).getLikedSongs();
+                if (liked != null) pool.addAll(liked);
+                if (pool.size() < 5) {
+                    java.util.List<MusicModels.Track> hist = KaiTubeDb.get(this).getMusicHistory(40);
+                    if (hist != null) pool.addAll(hist);
+                }
+            } catch (Throwable ignored) {}
+            if (!pool.isEmpty()) {
+                java.util.Collections.shuffle(pool);
+                MusicUiBuilder.playTrack(this, pool.get(0), pool, 0);
+            } else {
+                openSearchOverlay();
+            }
+            return;
+        }
+        if (KaiTubeWidgetHelper.TARGET_LIKED.equals(target)
+                || KaiTubeWidgetHelper.TARGET_OFFLINE.equals(target)
+                || KaiTubeWidgetHelper.TARGET_HISTORY.equals(target)) {
+            setMusicMode(true);
+            Intent colIntent = new Intent(this, MusicCollectionActivity.class);
+            colIntent.putExtra(MusicCollectionActivity.EXTRA_LOCAL_MODE, target);
+            MainActivity.openMusicCollection(this, colIntent);
+            return;
+        }
+        if (KaiTubeWidgetHelper.TARGET_PLAY_TRACK.equals(target)) {
+            String playId = intent.getStringExtra(KaiTubeWidgetHelper.EXTRA_WIDGET_VIDEO_ID);
+            intent.removeExtra(KaiTubeWidgetHelper.EXTRA_WIDGET_VIDEO_ID);
+            if (playId != null && !playId.isEmpty()) {
+                setMusicMode(true);
+                java.util.List<MusicModels.Track> hist = KaiTubeDb.get(this).getMusicHistory(25);
+                MusicModels.Track found = null;
+                int idx = 0;
+                for (int i = 0; i < hist.size(); i++) {
+                    MusicModels.Track t = hist.get(i);
+                    if (t != null && playId.equals(t.videoId)) {
+                        found = t;
+                        idx = i;
+                        break;
+                    }
+                }
+                if (found != null) {
+                    MusicUiBuilder.playTrack(this, found, hist, idx);
+                }
+            }
+            return;
+        }
+        if (KaiTubeWidgetHelper.TARGET_RESUME.equals(target)) {
+            setMusicMode(true);
+            WidgetStateStore.Snapshot snap = WidgetStateStore.load(this);
+            java.util.List<MusicModels.Track> hist = KaiTubeDb.get(this).getMusicHistory(25);
+            MusicModels.Track chosen = null;
+            int idx = 0;
+            if (snap != null && snap.videoId != null && !snap.videoId.isEmpty()) {
+                for (int i = 0; i < hist.size(); i++) {
+                    MusicModels.Track t = hist.get(i);
+                    if (t != null && snap.videoId.equals(t.videoId)) {
+                        chosen = t;
+                        idx = i;
+                        break;
+                    }
+                }
+                if (chosen == null) {
+                    chosen = new MusicModels.Track();
+                    chosen.videoId = snap.videoId;
+                    chosen.title = snap.title != null ? snap.title : "";
+                    chosen.artist = snap.artist != null ? snap.artist : "";
+                    chosen.thumb = snap.thumbUrl != null ? snap.thumbUrl : "";
+                    java.util.List<MusicModels.Track> q = new java.util.ArrayList<>();
+                    q.add(chosen);
+                    q.addAll(hist);
+                    hist = q;
+                    idx = 0;
+                }
+            } else if (!hist.isEmpty()) {
+                chosen = hist.get(0);
+                idx = 0;
+            }
+            if (chosen != null) {
+                MusicUiBuilder.playTrack(this, chosen, hist, idx);
+            }
+        }
+    }
+
+    private void setMusicMode(boolean enableMusic) {
+        if (this.musicMode == enableMusic) return;
+        if (enableMusic) {
+            lastVideoTab = activeTab;
+        } else {
+            lastMusicTab = activeTab;
+            }
+        this.musicMode = enableMusic;
+        getSharedPreferences("kaitube_prefs", MODE_PRIVATE).edit()
+                .putBoolean("last_app_mode_music", enableMusic)
+                .putInt("last_music_tab", lastMusicTab)
+                .putInt("last_video_tab", lastVideoTab)
+                .apply();
+        int[] icons = enableMusic ? MUSIC_NAV_ICONS : NAV_ICONS;
+        String[] labels = enableMusic ? MUSIC_NAV_LABELS : NAV_LABELS;
+            for (int i = 0; i < 4; i++) {
+            navIcons[i].setImageResource(icons[i]);
+            navLabels[i].setText(labels[i]);
+            }
+        selectTab(enableMusic ? lastMusicTab : lastVideoTab);
+            }
+
+    // ==================== SINGLE-ACTIVITY PANE STACK HOST ====================
+
+    public boolean hasOpenPane() {
+        return !paneStack.isEmpty();
+    }
+
+    public int currentMiniBottomGapDp() {
+        return paneStack.isEmpty() ? 84 : 14;
+    }
+
+    public void pushPane(final AppPane pane) {
+        if (pane == null || isFinishing() || isDestroyed() || paneHost == null) return;
+        if (!paneStack.isEmpty()) {
+            paneStack.get(paneStack.size() - 1).onPause();
+        }
+        View view = pane.onCreateView();
+        if (view == null) return;
+        view.setClickable(true);
+        view.setFocusable(true);
+        if (view.getBackground() == null) {
+            view.setBackgroundColor(ThemeManager.bgColor(this));
+        }
+        pane.attachRootView(view);
+        paneStack.add(pane);
+        paneHost.setVisibility(View.VISIBLE);
+        paneHost.addView(view, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        syncChromeForPaneStack();
+
+        float slideW = root != null && root.getWidth() > 0 ? root.getWidth() * 0.14f : UiKit.dp(this, 48);
+        view.setTranslationX(slideW);
+        view.setAlpha(0f);
+        view.animate()
+                .translationX(0f)
+                .alpha(1f)
+                .setDuration(200L)
+                .setInterpolator(new PathInterpolator(0.22f, 1f, 0.36f, 1f))
+                .start();
+        pane.onResume();
+        refreshMiniPlayer();
+    }
+
+    public void popTopPane() {
+        if (paneStack.isEmpty()) return;
+        popPane(paneStack.get(paneStack.size() - 1));
+    }
+
+    public void popPane(final AppPane target) {
+        int idx = paneStack.indexOf(target);
+        if (idx < 0) return;
+        final boolean wasTop = (idx == paneStack.size() - 1);
+        paneStack.remove(idx);
+        target.onPause();
+        target.onDestroy();
+        final View v = target.getRootView();
+        if (v != null && paneHost != null) {
+            if (wasTop) {
+                float slideW = root != null && root.getWidth() > 0 ? root.getWidth() * 0.12f : UiKit.dp(this, 42);
+                v.animate().cancel();
+                v.animate()
+                        .translationX(slideW)
+                        .alpha(0f)
+                        .setDuration(170L)
+                        .setInterpolator(new PathInterpolator(0.4f, 0f, 1f, 1f))
+                        .withEndAction(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (paneHost != null) {
+                                    paneHost.removeView(v);
+                                    if (paneStack.isEmpty()) paneHost.setVisibility(View.GONE);
+                                }
+                            }
+                        })
+                        .start();
+            } else {
+                paneHost.removeView(v);
+                if (paneStack.isEmpty()) paneHost.setVisibility(View.GONE);
+            }
+        }
+        syncChromeForPaneStack();
+        if (!paneStack.isEmpty() && wasTop) {
+            paneStack.get(paneStack.size() - 1).onResume();
+        } else if (paneStack.isEmpty()) {
+            // Check if SettingsPane changed theme/font/accent or taste preferences
+            String sig = currentVisualSignature();
+            if (!visualSignature.isEmpty() && !visualSignature.equals(sig)) {
+                visualSignature = sig;
+                recreate();
+                return;
+            }
+            if (!musicMode) {
+                refreshContinueWatchingRail(false);
+                if (activeTab == TAB_LIBRARY && !searchOverlayOpen) {
+                    selectTab(TAB_LIBRARY);
+                }
+            } else if (musicHub != null) {
+                musicHub.refreshIfTasteDirty();
+                if (activeTab == 3) {
+                    selectTab(3);
+                }
+            }
+        }
+        refreshMiniPlayer();
+    }
+
+    public static void openHistory(Context ctx) {
+        if (ctx == null) return;
+        if (ctx instanceof MainActivity && !((MainActivity) ctx).isFinishing()) {
+            MainActivity ma = (MainActivity) ctx;
+            ma.pushPane(new HistoryPane(ma, null));
+            return;
+        }
+        ctx.startActivity(new Intent(ctx, HistoryActivity.class));
+        if (ctx instanceof Activity) AnimKit.transitionPush((Activity) ctx);
+    }
+
+    public static void openDownloads(Context ctx) {
+        if (ctx == null) return;
+        if (ctx instanceof MainActivity && !((MainActivity) ctx).isFinishing()) {
+            MainActivity ma = (MainActivity) ctx;
+            ma.pushPane(new DownloadsPane(ma, null));
+            return;
+        }
+        ctx.startActivity(new Intent(ctx, DownloadsActivity.class));
+        if (ctx instanceof Activity) AnimKit.transitionPush((Activity) ctx);
+    }
+
+    public static void openChannel(Context ctx, Intent args) {
+        if (ctx == null || args == null) return;
+        if (ctx instanceof MainActivity && !((MainActivity) ctx).isFinishing()) {
+            MainActivity ma = (MainActivity) ctx;
+            ma.pushPane(new ChannelPane(ma, args));
+            return;
+        }
+        ctx.startActivity(args);
+        if (ctx instanceof Activity) AnimKit.transitionPush((Activity) ctx);
+    }
+
+    public static void openPlaylist(Context ctx, Intent args) {
+        if (ctx == null || args == null) return;
+        if (ctx instanceof MainActivity && !((MainActivity) ctx).isFinishing()) {
+            MainActivity ma = (MainActivity) ctx;
+            ma.pushPane(new PlaylistPane(ma, args));
+            return;
+        }
+        ctx.startActivity(args);
+        if (ctx instanceof Activity) AnimKit.transitionPush((Activity) ctx);
+    }
+
+    public static void openMusicCollection(Context ctx, Intent args) {
+        if (ctx == null || args == null) return;
+        if (ctx instanceof MainActivity && !((MainActivity) ctx).isFinishing()) {
+            MainActivity ma = (MainActivity) ctx;
+            ma.pushPane(new MusicCollectionPane(ma, args));
+            return;
+        }
+        ctx.startActivity(args);
+        if (ctx instanceof Activity) AnimKit.transitionPush((Activity) ctx);
+    }
+
+    public static void openSettings(Context ctx) {
+        if (ctx == null) return;
+        if (ctx instanceof MainActivity && !((MainActivity) ctx).isFinishing()) {
+            MainActivity ma = (MainActivity) ctx;
+            ma.pushPane(new SettingsPane(ma, null));
+            return;
+        }
+        ctx.startActivity(new Intent(ctx, SettingsActivity.class));
+        if (ctx instanceof Activity) AnimKit.transitionPush((Activity) ctx);
+    }
+
+    public static void openMusicSettings(Context ctx) {
+        if (ctx == null) return;
+        if (ctx instanceof MainActivity && !((MainActivity) ctx).isFinishing()) {
+            MainActivity ma = (MainActivity) ctx;
+            ma.pushPane(new MusicSettingsPane(ma, null));
+            return;
+        }
+        ctx.startActivity(new Intent(ctx, MusicSettingsActivity.class));
+        if (ctx instanceof Activity) AnimKit.transitionPush((Activity) ctx);
+    }
+
+    private void syncChromeForPaneStack() {
+        boolean hasPane = !paneStack.isEmpty();
+        if (bottomNav != null) {
+            bottomNav.setVisibility(hasPane ? View.GONE : View.VISIBLE);
+        }
+        int bottomGapPx = UiKit.dp(this, currentMiniBottomGapDp()) + bottomInsetPx;
+        if (musicMiniBar != null) {
+            FrameLayout.LayoutParams mmLp = (FrameLayout.LayoutParams) musicMiniBar.getLayoutParams();
+            if (mmLp.bottomMargin != bottomGapPx) {
+                mmLp.bottomMargin = bottomGapPx;
+                musicMiniBar.setLayoutParams(mmLp);
+            }
+        }
+        if (miniPlayerWrap != null && miniPlayerWrap.getVisibility() == View.VISIBLE) {
+            snapMiniPlayer(true);
         }
     }
 
     @Override
     @SuppressWarnings("deprecation")
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == 7711 && resultCode == RESULT_OK && data != null) {
+            java.util.ArrayList<String> matches = data.getStringArrayListExtra(
+                    android.speech.RecognizerIntent.EXTRA_RESULTS);
+            if (matches != null && !matches.isEmpty() && matches.get(0) != null && !matches.get(0).trim().isEmpty()) {
+                setMusicMode(true);
+                openSearchOverlayWithQuery(matches.get(0).trim());
+                return;
+            }
+        }
+        if (!paneStack.isEmpty()) {
+            AppPane top = paneStack.get(paneStack.size() - 1);
+            if (top.onActivityResult(requestCode, resultCode, data)) return;
+        }
+        super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    @Override
+    protected void onDestroy() {
+        for (int i = paneStack.size() - 1; i >= 0; i--) {
+            try {
+                paneStack.get(i).onPause();
+                paneStack.get(i).onDestroy();
+            } catch (Throwable ignored) {}
+        }
+        paneStack.clear();
+        super.onDestroy();
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
     public void onBackPressed() {
+        if (!paneStack.isEmpty()) {
+            AppPane top = paneStack.get(paneStack.size() - 1);
+            if (!top.onBackPressed()) {
+                popTopPane();
+            }
+            return;
+        }
         if (searchOverlayOpen) {
             searchOverlayOpen = false;
             selectTab(activeTab);
+            return;
+        }
+        if (musicMode) {
+            if (activeTab != 0) {
+                selectTab(0);
+            } else {
+                setMusicMode(false);
+            }
             return;
         }
         super.onBackPressed();
@@ -236,10 +740,10 @@ public class MainActivity extends Activity {
 
     private String currentVisualSignature() {
         return ThemeManager.getThemeMode(this) + "|" + ThemeManager.getAccentIndex(this)
-                + "|" + ThemeManager.cardCornerDp(this);
-    }
+                + "|" + ThemeManager.cardCornerDp(this) + "|" + ThemeManager.getAppFont(this);
+            }
 
-    @Override
+        @Override
     protected void onResume() {
         super.onResume();
         String sig = currentVisualSignature();
@@ -247,18 +751,68 @@ public class MainActivity extends Activity {
             visualSignature = sig;
             recreate();
             return;
-        }
+            }
         ThemeManager.styleWindow(this);
         root.setBackgroundColor(ThemeManager.bgColor(this));
-        refreshMiniPlayer();
+        PlayerActivity.dismissPipIfActive();
+                refreshMiniPlayer();
+        if (!musicMode) {
+            refreshContinueWatchingRail(false);
+            if (activeTab == TAB_LIBRARY && !searchOverlayOpen) {
+                selectTab(TAB_LIBRARY);
+            }
+        } else if (musicHub != null) {
+            musicHub.refreshIfTasteDirty();
+            }
+        miniDockLeft = MiniPlayerHost.sharedDockLeft;
+        miniDockTop = MiniPlayerHost.sharedDockTop;
+        if (MiniPlayerHost.sharedMiniWidth > 0) miniCurrentWidth = MiniPlayerHost.sharedMiniWidth;
+        PlayerEngine.get(this).setTrackPreparingListener(mainTrackPreparingListener);
+        if (!paneStack.isEmpty()) {
+            paneStack.get(paneStack.size() - 1).onResume();
+        }
         mainHandler.removeCallbacks(miniPlayerTicker);
-        mainHandler.postDelayed(miniPlayerTicker, 1000);
+        mainHandler.postDelayed(miniPlayerTicker, 600);
+    }
+
+    private final PlayerEngine.TrackPreparingListener mainTrackPreparingListener = new PlayerEngine.TrackPreparingListener() {
+        @Override
+        public void onTrackPreparing(final KaiTubeModels.VideoItem upcoming) {
+            mainHandler.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (isFinishing()) return;
+                    if (upcoming != null && musicMiniBar != null && PlayerEngine.get(MainActivity.this).isMusicSession()) {
+                        musicMiniBar.setVisibility(View.VISIBLE);
+                        musicMiniTitle.setText(upcoming.title != null ? upcoming.title : "");
+                        musicMiniArtist.setText(upcoming.channelName != null ? upcoming.channelName : "YouTube Music");
+                        if (upcoming.thumbnailUrl != null && !upcoming.thumbnailUrl.isEmpty()) {
+                            lastMusicMiniId = upcoming.id;
+                            ImageLoader.load(musicMiniArt, upcoming.thumbnailUrl);
+                        }
+                    }
+                    refreshMiniPlayer();
+                }
+            });
+        }
+    };
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (!isChangingConfigurations() && ThemeManager.isLauncherIconOutOfSync(this)) {
+            ThemeManager.syncLauncherIcon(getApplicationContext());
+        }
     }
 
     @Override
     protected void onPause() {
         super.onPause();
+        if (!paneStack.isEmpty()) {
+            paneStack.get(paneStack.size() - 1).onPause();
+        }
         mainHandler.removeCallbacks(miniPlayerTicker);
+        PlayerEngine.get(this).clearTrackPreparingListener(mainTrackPreparingListener);
         if (miniTextureView != null) {
             PlayerEngine.get(this).detachSurface(miniTextureView);
         }
@@ -266,7 +820,7 @@ public class MainActivity extends Activity {
 
     private void setupInsets() {
         root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
-            @Override
+        @Override
             public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
                 int newTop;
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -274,14 +828,14 @@ public class MainActivity extends Activity {
                             WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                     newTop = Math.max(UiKit.statusBarHeight(MainActivity.this), bars.top);
                     bottomInsetPx = bars.bottom;
-                } else {
-                    @SuppressWarnings("deprecation")
+        } else {
+    @SuppressWarnings("deprecation")
                     int t = insets.getSystemWindowInsetTop();
-                    @SuppressWarnings("deprecation")
+    @SuppressWarnings("deprecation")
                     int b = insets.getSystemWindowInsetBottom();
                     newTop = Math.max(UiKit.statusBarHeight(MainActivity.this), t);
                     bottomInsetPx = b;
-                }
+            }
                 topInsetPx = newTop;
                 if (currentHeaderView != null) {
                     currentHeaderView.setPadding(
@@ -289,28 +843,33 @@ public class MainActivity extends Activity {
                             topInsetPx + UiKit.dp(MainActivity.this, 8),
                             currentHeaderView.getPaddingRight(),
                             currentHeaderView.getPaddingBottom());
-                }
+            }
 
                 FrameLayout.LayoutParams navLp = (FrameLayout.LayoutParams) bottomNav.getLayoutParams();
                 navLp.bottomMargin = UiKit.dp(MainActivity.this, 12) + bottomInsetPx;
                 bottomNav.setLayoutParams(navLp);
+                if (musicMiniBar != null) {
+                    FrameLayout.LayoutParams mmLp = (FrameLayout.LayoutParams) musicMiniBar.getLayoutParams();
+                    mmLp.bottomMargin = UiKit.dp(MainActivity.this, currentMiniBottomGapDp()) + bottomInsetPx;
+                    musicMiniBar.setLayoutParams(mmLp);
+            }
 
                 if (miniPlayerWrap != null && miniPlayerWrap.getVisibility() == View.VISIBLE) {
                     snapMiniPlayer(false);
-                }
+            }
                 return insets;
             }
         });
         root.requestApplyInsets();
-    }
+            }
 
     private void buildMiniPlayerBar() {
         miniPlayerWrap = new FrameLayout(this);
-        miniPlayerWrap.setBackgroundColor(0xFF0B0B0F);
-        miniPlayerWrap.setElevation(UiKit.dp(this, 14));
+        miniPlayerWrap.setBackgroundColor(ThemeManager.miniPlayerBg(this));
+        miniPlayerWrap.setElevation(UiKit.dp(this, 16));
         miniPlayerWrap.setClipToOutline(true);
         miniPlayerWrap.setOutlineProvider(new ViewOutlineProvider() {
-            @Override
+        @Override
             public void getOutline(View view, Outline outline) {
                 outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), UiKit.dp(MainActivity.this, 14));
             }
@@ -337,7 +896,7 @@ public class MainActivity extends Activity {
         // Top-left translucent circular Play/Pause button
         miniPlayBtn = new ImageView(this);
         miniPlayBtn.setImageResource(R.drawable.ic_pause);
-        miniPlayBtn.setColorFilter(0xFFFFFFFF, PorterDuff.Mode.SRC_IN);
+        miniPlayBtn.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
         miniPlayBtn.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         int btnPad = UiKit.dp(this, 7);
         miniPlayBtn.setPadding(btnPad, btnPad, btnPad, btnPad);
@@ -346,7 +905,7 @@ public class MainActivity extends Activity {
         plp.gravity = Gravity.TOP | Gravity.START;
         plp.setMargins(UiKit.dp(this, 8), UiKit.dp(this, 8), 0, 0);
         miniPlayBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
+        @Override
             public void onClick(View v) {
                 PlayerEngine.get(MainActivity.this).togglePlayPause();
                 refreshMiniPlayer();
@@ -358,7 +917,7 @@ public class MainActivity extends Activity {
         // Top-right translucent circular Close (X) button
         ImageView closeBtn = new ImageView(this);
         closeBtn.setImageResource(R.drawable.ic_close);
-        closeBtn.setColorFilter(0xFFFFFFFF, PorterDuff.Mode.SRC_IN);
+        closeBtn.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN);
         closeBtn.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         closeBtn.setPadding(btnPad, btnPad, btnPad, btnPad);
         closeBtn.setBackground(UiKit.roundedRect(0x88000000, UiKit.dp(this, 17), 0, 0));
@@ -366,24 +925,24 @@ public class MainActivity extends Activity {
         clp.gravity = Gravity.TOP | Gravity.END;
         clp.setMargins(0, UiKit.dp(this, 8), UiKit.dp(this, 8), 0);
         closeBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
+        @Override
             public void onClick(View v) {
-                if (miniTextureView != null) {
+        if (miniTextureView != null) {
                     PlayerEngine.get(MainActivity.this).detachSurface(miniTextureView);
-                }
+            }
                 PlayerEngine.get(MainActivity.this).stopAndClear();
                 miniPlayerWrap.animate()
                         .alpha(0f).scaleX(0.85f).scaleY(0.85f)
                         .setDuration(160)
                         .withEndAction(new Runnable() {
-                            @Override
-                            public void run() {
-                                miniPlayerWrap.setVisibility(View.GONE);
+        @Override
+        public void run() {
+        miniPlayerWrap.setVisibility(View.GONE);
                                 miniPlayerWrap.setAlpha(1f);
                                 miniPlayerWrap.setScaleX(1f);
                                 miniPlayerWrap.setScaleY(1f);
                                 miniPositioned = false;
-                            }
+            }
                         }).start();
             }
         });
@@ -407,16 +966,16 @@ public class MainActivity extends Activity {
         final float[] pinchAccum = {1f};
         final ScaleGestureDetector scaleDetector = new ScaleGestureDetector(this,
                 new ScaleGestureDetector.SimpleOnScaleGestureListener() {
-                    @Override
+        @Override
                     public boolean onScaleBegin(ScaleGestureDetector detector) {
                         isPinching[0] = true;
                         if (miniCurrentWidth <= 0) {
                             miniCurrentWidth = miniPlayerWrap.getWidth();
-                        }
+            }
                         return true;
-                    }
+            }
 
-                    @Override
+        @Override
                     public boolean onScale(ScaleGestureDetector detector) {
                         int parentW = root.getWidth() > 0 ? root.getWidth() : getResources().getDisplayMetrics().widthPixels;
                         int parentH = root.getHeight() > 0 ? root.getHeight() : getResources().getDisplayMetrics().heightPixels;
@@ -431,6 +990,7 @@ public class MainActivity extends Activity {
 
                         if (newW != oldW) {
                             miniCurrentWidth = newW;
+                            MiniPlayerHost.sharedMiniWidth = newW;
                             float cx = miniPlayerWrap.getTranslationX() + oldW * 0.5f;
                             float cy = miniPlayerWrap.getTranslationY() + oldH * 0.5f;
 
@@ -442,16 +1002,16 @@ public class MainActivity extends Activity {
                             float minX = marginX;
                             float maxX = Math.max(minX, parentW - newW - marginX);
                             float minY = topInsetPx + UiKit.dp(MainActivity.this, 8);
-                            float maxY = Math.max(minY, parentH - newH - UiKit.dp(MainActivity.this, 84) - bottomInsetPx);
+                            float maxY = Math.max(minY, parentH - newH - UiKit.dp(MainActivity.this, currentMiniBottomGapDp()) - bottomInsetPx);
                             float nx = Math.max(minX, Math.min(maxX, cx - newW * 0.5f));
                             float ny = Math.max(minY, Math.min(maxY, cy - newH * 0.5f));
                             miniPlayerWrap.setTranslationX(nx);
                             miniPlayerWrap.setTranslationY(ny);
-                        }
+            }
                         return true;
-                    }
+            }
 
-                    @Override
+        @Override
                     public void onScaleEnd(ScaleGestureDetector detector) {
                         int parentW = root.getWidth() > 0 ? root.getWidth() : getResources().getDisplayMetrics().widthPixels;
                         int parentH = root.getHeight() > 0 ? root.getHeight() : getResources().getDisplayMetrics().heightPixels;
@@ -459,24 +1019,26 @@ public class MainActivity extends Activity {
                         float cy = miniPlayerWrap.getTranslationY() + miniPlayerWrap.getHeight() * 0.5f;
                         miniDockLeft = cx < parentW * 0.5f;
                         miniDockTop = cy < parentH * 0.5f;
+                        MiniPlayerHost.sharedDockLeft = miniDockLeft;
+                        MiniPlayerHost.sharedDockTop = miniDockTop;
                         snapMiniPlayer(true);
-                    }
-                });
+            }
+        });
 
         final float[] downRaw = {0f, 0f};
         final float[] startTrans = {0f, 0f};
         final boolean[] dragging = {false};
 
         miniPlayerWrap.setOnTouchListener(new View.OnTouchListener() {
-            @Override
+        @Override
             public boolean onTouch(View v, MotionEvent event) {
                 scaleDetector.onTouchEvent(event);
                 int action = event.getActionMasked();
                 if (event.getPointerCount() >= 2) {
-                    isPinching[0] = true;
+                        isPinching[0] = true;
                     dragging[0] = false;
-                    return true;
-                }
+                        return true;
+            }
                 if (action == MotionEvent.ACTION_DOWN) {
                     isPinching[0] = false;
                     dragging[0] = false;
@@ -484,65 +1046,67 @@ public class MainActivity extends Activity {
                     downRaw[1] = event.getRawY();
                     startTrans[0] = v.getTranslationX();
                     startTrans[1] = v.getTranslationY();
-                    return true;
+                        return true;
                 } else if (action == MotionEvent.ACTION_MOVE) {
                     if (isPinching[0]) return true;
                     float dx = event.getRawX() - downRaw[0];
                     float dy = event.getRawY() - downRaw[1];
                     if (!dragging[0] && (Math.abs(dx) > touchSlop || Math.abs(dy) > touchSlop)) {
                         dragging[0] = true;
-                    }
+            }
                     if (dragging[0]) {
                         int parentW = root.getWidth() > 0 ? root.getWidth() : getResources().getDisplayMetrics().widthPixels;
                         int parentH = root.getHeight() > 0 ? root.getHeight() : getResources().getDisplayMetrics().heightPixels;
                         float minX = UiKit.dp(MainActivity.this, 8);
                         float maxX = Math.max(minX, parentW - v.getWidth() - UiKit.dp(MainActivity.this, 8));
-                        float minY = topInsetPx + UiKit.dp(MainActivity.this, 8);
-                        float maxY = Math.max(minY, parentH - v.getHeight() - UiKit.dp(MainActivity.this, 84) - bottomInsetPx);
+                            float minY = topInsetPx + UiKit.dp(MainActivity.this, 8);
+                        float maxY = Math.max(minY, parentH - v.getHeight() - UiKit.dp(MainActivity.this, currentMiniBottomGapDp()) - bottomInsetPx);
                         float nx = Math.max(minX, Math.min(maxX, startTrans[0] + dx));
                         float ny = Math.max(minY, Math.min(maxY, startTrans[1] + dy));
                         v.setTranslationX(nx);
                         v.setTranslationY(ny);
-                    }
-                    return true;
+            }
+                        return true;
                 } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                     if (dragging[0] && !isPinching[0]) {
                         int parentW = root.getWidth() > 0 ? root.getWidth() : getResources().getDisplayMetrics().widthPixels;
                         int parentH = root.getHeight() > 0 ? root.getHeight() : getResources().getDisplayMetrics().heightPixels;
                         float dyTotal = event.getRawY() - downRaw[1];
-                        float botLimit = parentH - v.getHeight() - UiKit.dp(MainActivity.this, 84) - bottomInsetPx;
+                        float botLimit = parentH - v.getHeight() - UiKit.dp(MainActivity.this, currentMiniBottomGapDp()) - bottomInsetPx;
                         if (dyTotal > UiKit.dp(MainActivity.this, 95) && v.getTranslationY() >= botLimit - UiKit.dp(MainActivity.this, 10)) {
-                            if (miniTextureView != null) {
-                                PlayerEngine.get(MainActivity.this).detachSurface(miniTextureView);
-                            }
-                            PlayerEngine.get(MainActivity.this).stopAndClear();
+        if (miniTextureView != null) {
+                    PlayerEngine.get(MainActivity.this).detachSurface(miniTextureView);
+            }
+                PlayerEngine.get(MainActivity.this).stopAndClear();
                             v.animate().translationY(parentH + UiKit.dp(MainActivity.this, 40)).alpha(0f).setDuration(180)
-                                    .withEndAction(new Runnable() {
-                                        @Override
-                                        public void run() {
-                                            miniPlayerWrap.setVisibility(View.GONE);
-                                            miniPlayerWrap.setAlpha(1f);
-                                            miniPositioned = false;
-                                        }
-                                    }).start();
-                        } else {
+                        .withEndAction(new Runnable() {
+        @Override
+        public void run() {
+        miniPlayerWrap.setVisibility(View.GONE);
+                                miniPlayerWrap.setAlpha(1f);
+                                miniPositioned = false;
+            }
+                        }).start();
+        } else {
                             float cx = v.getTranslationX() + v.getWidth() * 0.5f;
                             float cy = v.getTranslationY() + v.getHeight() * 0.5f;
-                            miniDockLeft = cx < parentW * 0.5f;
-                            miniDockTop = cy < parentH * 0.5f;
-                            snapMiniPlayer(true);
-                        }
+                        miniDockLeft = cx < parentW * 0.5f;
+                        miniDockTop = cy < parentH * 0.5f;
+                        MiniPlayerHost.sharedDockLeft = miniDockLeft;
+                        MiniPlayerHost.sharedDockTop = miniDockTop;
+                        snapMiniPlayer(true);
+            }
                     } else if (!isPinching[0] && action == MotionEvent.ACTION_UP) {
                         KaiTubeModels.VideoItem cur = PlayerEngine.get(MainActivity.this).getCurrentVideo();
                         if (cur != null) {
                             VideoCardBuilder.openPlayer(MainActivity.this, cur);
-                        }
-                    }
+            }
+            }
                     dragging[0] = false;
                     isPinching[0] = false;
-                    return true;
-                }
-                return true;
+                        return true;
+            }
+                        return true;
             }
         });
 
@@ -552,23 +1116,23 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(initW, initH);
         lp.gravity = Gravity.TOP | Gravity.START;
         root.addView(miniPlayerWrap, lp);
-    }
+            }
 
     private void snapMiniPlayer(boolean animate) {
         if (miniPlayerWrap == null) return;
-        int parentW = root.getWidth() > 0 ? root.getWidth() : getResources().getDisplayMetrics().widthPixels;
-        int parentH = root.getHeight() > 0 ? root.getHeight() : getResources().getDisplayMetrics().heightPixels;
-        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) miniPlayerWrap.getLayoutParams();
+                        int parentW = root.getWidth() > 0 ? root.getWidth() : getResources().getDisplayMetrics().widthPixels;
+                        int parentH = root.getHeight() > 0 ? root.getHeight() : getResources().getDisplayMetrics().heightPixels;
+                            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) miniPlayerWrap.getLayoutParams();
         int w = lp.width > 0 ? lp.width : miniPlayerWrap.getWidth();
         int h = lp.height > 0 ? lp.height : miniPlayerWrap.getHeight();
         int marginX = UiKit.dp(this, 8);
         float topY = topInsetPx + UiKit.dp(this, 10);
-        float botY = Math.max(topY, parentH - h - UiKit.dp(this, 84) - bottomInsetPx);
+        float botY = Math.max(topY, parentH - h - UiKit.dp(this, currentMiniBottomGapDp()) - bottomInsetPx);
         boolean isNearFull = w >= (parentW - UiKit.dp(this, 32));
         float targetX = isNearFull ? marginX : (miniDockLeft ? marginX : Math.max(marginX, parentW - w - marginX));
         float targetY = miniDockTop ? topY : botY;
         if (animate) {
-            miniPlayerWrap.animate()
+                miniPlayerWrap.animate()
                     .translationX(targetX)
                     .translationY(targetY)
                     .setDuration(240)
@@ -577,52 +1141,287 @@ public class MainActivity extends Activity {
         } else {
             miniPlayerWrap.setTranslationX(targetX);
             miniPlayerWrap.setTranslationY(targetY);
-        }
-    }
+            }
+            }
+
+    private void buildMusicMiniBar() {
+        final int radius = UiKit.dp(this, 14);
+        musicMiniBar = new FrameLayout(this);
+        musicMiniBar.setBackground(UiKit.roundedRect(
+                ThemeManager.navBgColor(this), radius, 1, ThemeManager.lineColor(this)));
+        musicMiniBar.setElevation(UiKit.dp(this, 14));
+        musicMiniBar.setClipToOutline(true);
+        musicMiniBar.setOutlineProvider(new ViewOutlineProvider() {
+        @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
+            }
+        });
+        musicMiniBar.setVisibility(View.GONE);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(UiKit.dp(this, 10), UiKit.dp(this, 6), UiKit.dp(this, 8), UiKit.dp(this, 8));
+
+        final int artRad = UiKit.dp(this, 8);
+        musicMiniArt = new ImageView(this);
+        musicMiniArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        musicMiniArt.setBackgroundColor(ThemeManager.surfaceColor(this));
+        musicMiniArt.setClipToOutline(true);
+        musicMiniArt.setOutlineProvider(new ViewOutlineProvider() {
+        @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), artRad);
+            }
+        });
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(UiKit.dp(this, 42), UiKit.dp(this, 42));
+        alp.setMarginEnd(UiKit.dp(this, 11));
+        row.addView(musicMiniArt, alp);
+
+        LinearLayout info = new LinearLayout(this);
+        info.setOrientation(LinearLayout.VERTICAL);
+        info.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        musicMiniTitle = UiKit.label(this, "", 13.5f, ThemeManager.textPrimary(this), UiKit.fontSemiBold(this));
+        musicMiniTitle.setSingleLine(true);
+        musicMiniTitle.setEllipsize(TextUtils.TruncateAt.END);
+        info.addView(musicMiniTitle);
+
+        musicMiniArtist = UiKit.label(this, "", 11.5f, ThemeManager.textMuted(this), UiKit.fontRegular(this));
+        musicMiniArtist.setSingleLine(true);
+        musicMiniArtist.setEllipsize(TextUtils.TruncateAt.END);
+        info.addView(musicMiniArtist);
+        row.addView(info);
+
+        ImageView prevBtn = UiKit.iconButton(this, R.drawable.ic_skip_prev, 19, 34,
+                ThemeManager.textPrimary(this), new Runnable() {
+        @Override
+        public void run() {
+                        PlayerEngine.get(MainActivity.this).playPrevious();
+                refreshMiniPlayer();
+            }
+        });
+        row.addView(prevBtn);
+
+        musicMiniPlayBtn = UiKit.iconButton(this, R.drawable.ic_pause, 20, 36,
+                ThemeManager.textPrimary(this), new Runnable() {
+        @Override
+        public void run() {
+                PlayerEngine.get(MainActivity.this).togglePlayPause();
+                refreshMiniPlayer();
+            }
+        });
+        row.addView(musicMiniPlayBtn);
+
+        ImageView nextBtn = UiKit.iconButton(this, R.drawable.ic_skip_next, 19, 34,
+                ThemeManager.textPrimary(this), new Runnable() {
+        @Override
+        public void run() {
+                        PlayerEngine.get(MainActivity.this).playNextInQueue();
+                refreshMiniPlayer();
+            }
+        });
+        row.addView(nextBtn);
+
+        ImageView closeBtn = UiKit.iconButton(this, R.drawable.ic_close, 16, 32,
+                ThemeManager.textMuted(this), new Runnable() {
+        @Override
+        public void run() {
+                AnimKit.animateMiniBarDismiss(musicMiniBar, new Runnable() {
+                    @Override
+                    public void run() {
+                        PlayerEngine.get(MainActivity.this).stopAndClear();
+                    }
+                });
+            }
+        });
+        row.addView(closeBtn);
+
+        musicMiniBar.addView(row, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        // Thin 2dp bottom progress bar
+        FrameLayout progBg = new FrameLayout(this);
+        progBg.setBackgroundColor(ThemeManager.isLight(this) ? 0x1A000000 : 0x22FFFFFF);
+        musicMiniProgFill = new View(this);
+        musicMiniProgFill.setBackgroundColor(ThemeManager.accent(this));
+        progBg.addView(musicMiniProgFill, new FrameLayout.LayoutParams(0, FrameLayout.LayoutParams.MATCH_PARENT));
+        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, UiKit.dp(this, 2));
+        plp.gravity = Gravity.BOTTOM;
+        musicMiniBar.addView(progBg, plp);
+
+        // Flow-style elastic mini bar gestures: horizontal drag-to-skip, swipe-up to open, swipe-down to dismiss
+        final float[] touchDownX = new float[1];
+        final float[] touchDownY = new float[1];
+        final boolean[] dragging = new boolean[1];
+        final int[] dragAxis = new int[1]; // 0=none, 1=horiz, 2=vert
+        final float touchSlop = UiKit.dp(MainActivity.this, 10);
+        final float horizThresh = UiKit.dp(MainActivity.this, 54);
+        final float vertDismissThresh = UiKit.dp(MainActivity.this, 42);
+        final float vertExpandThresh = UiKit.dp(MainActivity.this, 38);
+        musicMiniBar.setOnTouchListener(new View.OnTouchListener() {
+        @Override
+            public boolean onTouch(View v, MotionEvent ev) {
+                int a = ev.getActionMasked();
+                if (a == MotionEvent.ACTION_DOWN) {
+                    touchDownX[0] = ev.getRawX();
+                    touchDownY[0] = ev.getRawY();
+                    dragging[0] = false;
+                    dragAxis[0] = 0;
+                    v.animate().cancel();
+                } else if (a == MotionEvent.ACTION_MOVE) {
+                    float dx = ev.getRawX() - touchDownX[0];
+                    float dy = ev.getRawY() - touchDownY[0];
+                    if (dragAxis[0] == 0 && (Math.abs(dx) > touchSlop || Math.abs(dy) > touchSlop)) {
+                        dragAxis[0] = Math.abs(dx) >= Math.abs(dy) ? 1 : 2;
+                        dragging[0] = true;
+                    }
+                    if (dragAxis[0] == 1) {
+                        v.setTranslationX(dx * 0.45f);
+                        return true;
+                    } else if (dragAxis[0] == 2) {
+                        if (dy > 0f) {
+                            float barH = v.getHeight() > 0 ? v.getHeight() : UiKit.dp(MainActivity.this, 58);
+                            v.setTranslationY(dy * 0.65f);
+                            float frac = Math.min(1f, dy / (barH * 1.4f));
+                            v.setAlpha(1f - frac * 0.6f);
+                            v.setScaleX(1f - frac * 0.04f);
+                            v.setScaleY(1f - frac * 0.04f);
+                        } else {
+                            v.setTranslationY(dy * 0.35f);
+                        }
+                        return true;
+                    }
+                } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                    float dx = ev.getRawX() - touchDownX[0];
+                    float dy = ev.getRawY() - touchDownY[0];
+                    if (dragging[0]) {
+                        if (a == MotionEvent.ACTION_UP && dragAxis[0] == 1 && Math.abs(dx) > horizThresh) {
+                            if (dx < 0) PlayerEngine.get(MainActivity.this).playNextInQueue();
+                            else PlayerEngine.get(MainActivity.this).playPrevious();
+                            refreshMiniPlayer();
+                        } else if (a == MotionEvent.ACTION_UP && dragAxis[0] == 2 && dy > vertDismissThresh) {
+                            AnimKit.animateMiniBarDismiss(v, new Runnable() {
+                                @Override
+                                public void run() {
+                                    PlayerEngine.get(MainActivity.this).stopAndClear();
+                                }
+                            });
+                            dragging[0] = false;
+                            return true;
+                        } else if (a == MotionEvent.ACTION_UP && dragAxis[0] == 2 && dy < -vertExpandThresh) {
+                            v.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).alpha(1f).setDuration(140L).start();
+                            Intent i = new Intent(MainActivity.this, MusicPlayerActivity.class);
+                            i.putExtra(MusicPlayerActivity.EXTRA_RESUME_CURRENT, true);
+                            startActivity(i);
+                            AnimKit.transitionMusicPlayerOpen(MainActivity.this);
+                            dragging[0] = false;
+                            return true;
+                        }
+                        v.animate()
+                                .translationX(0f)
+                                .translationY(0f)
+                                .scaleX(1f)
+                                .scaleY(1f)
+                                .alpha(1f)
+                                .setDuration(220L)
+                                .setInterpolator(new PathInterpolator(0.34f, 1.40f, 0.64f, 1.0f))
+                                .start();
+                        dragging[0] = false;
+                        return true;
+                    }
+                }
+                return false;
+            }
+        });
+        musicMiniBar.setOnClickListener(new View.OnClickListener() {
+        @Override
+            public void onClick(View v) {
+                Intent i = new Intent(MainActivity.this, MusicPlayerActivity.class);
+                i.putExtra(MusicPlayerActivity.EXTRA_RESUME_CURRENT, true);
+                startActivity(i);
+                AnimKit.transitionMusicPlayerOpen(MainActivity.this);
+            }
+        });
+
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, UiKit.dp(this, 58));
+        lp.gravity = Gravity.BOTTOM;
+        lp.setMargins(UiKit.dp(this, 14), 0, UiKit.dp(this, 14), UiKit.dp(this, 84));
+        root.addView(musicMiniBar, lp);
+            }
 
     private void refreshMiniPlayer() {
         PlayerEngine engine = PlayerEngine.get(this);
         KaiTubeModels.VideoItem cur = engine.getCurrentVideo();
         if (cur == null) {
-            miniPlayerWrap.setVisibility(View.GONE);
-            miniPositioned = false;
+        miniPlayerWrap.setVisibility(View.GONE);
+            if (musicMiniBar != null) musicMiniBar.setVisibility(View.GONE);
+                                miniPositioned = false;
             return;
-        }
+            }
+        if (engine.isMusicSession() && musicMiniBar != null) {
+            if (miniTextureView != null) engine.detachSurface(miniTextureView);
+        miniPlayerWrap.setVisibility(View.GONE);
+            if (musicMiniBar.getVisibility() != View.VISIBLE) {
+                AnimKit.animateMiniBarShow(musicMiniBar);
+            }
+            musicMiniTitle.setText(cur.title != null ? cur.title : "");
+            musicMiniArtist.setText(cur.channelName != null ? cur.channelName : "YouTube Music");
+            boolean isPlayingNow = engine.isPlaying();
+            musicMiniPlayBtn.setImageResource(isPlayingNow ? R.drawable.ic_pause : R.drawable.ic_play);
+            if (cur.thumbnailUrl != null && !cur.thumbnailUrl.isEmpty() && !cur.id.equals(lastMusicMiniId)) {
+                lastMusicMiniId = cur.id;
+                ImageLoader.load(musicMiniArt, cur.thumbnailUrl);
+            }
+            long dur = engine.getDurationMs();
+            long pos = engine.getPositionMs();
+            int w = musicMiniBar.getWidth();
+            if (dur > 0 && w > 0) {
+                int fillW = (int) ((w * Math.min(pos, dur)) / dur);
+                musicMiniProgFill.setLayoutParams(new FrameLayout.LayoutParams(
+                        fillW, FrameLayout.LayoutParams.MATCH_PARENT));
+            }
+            return;
+            }
+            if (musicMiniBar != null) musicMiniBar.setVisibility(View.GONE);
         boolean wasHidden = miniPlayerWrap.getVisibility() != View.VISIBLE;
         miniPlayerWrap.setVisibility(View.VISIBLE);
         if (miniTextureView != null && !engine.isAudioOnlyMode()) {
             engine.attachSurface(miniTextureView);
-        }
+            }
         if (cur.thumbnailUrl != null && !cur.thumbnailUrl.isEmpty() && !cur.id.equals(lastMiniVideoId)) {
             lastMiniVideoId = cur.id;
             ImageLoader.load(miniThumb, cur.thumbnailUrl);
-        }
+            }
         miniPlayBtn.setImageResource(engine.isPlaying() ? R.drawable.ic_pause : R.drawable.ic_play);
         if (wasHidden || !miniPositioned) {
             miniPositioned = true;
             miniPlayerWrap.post(new Runnable() {
-                @Override
-                public void run() {
+        @Override
+        public void run() {
                     snapMiniPlayer(false);
-                }
-            });
+            }
+        });
             miniPlayerWrap.setAlpha(0f);
             miniPlayerWrap.setScaleX(0.88f);
             miniPlayerWrap.setScaleY(0.88f);
-            miniPlayerWrap.animate()
+                miniPlayerWrap.animate()
                     .alpha(1f).scaleX(1f).scaleY(1f)
                     .setDuration(220)
                     .setInterpolator(new PathInterpolator(0.22f, 1f, 0.36f, 1f))
                     .start();
-        }
-        long dur = engine.getDurationMs();
-        long pos = engine.getPositionMs();
+            }
+            long dur = engine.getDurationMs();
+            long pos = engine.getPositionMs();
         int width = miniPlayerWrap.getWidth();
         if (dur > 0 && width > 0) {
             int w = (int) ((width * Math.min(pos, dur)) / dur);
             miniProgFill.setLayoutParams(new FrameLayout.LayoutParams(w, FrameLayout.LayoutParams.MATCH_PARENT));
-        }
-    }
+            }
+            }
 
     private void buildBottomNav() {
         bottomNav = new LinearLayout(this);
@@ -633,7 +1432,7 @@ public class MainActivity extends Activity {
         bottomNav.setElevation(UiKit.dp(this, 12));
         bottomNav.setPadding(UiKit.dp(this, 6), 0, UiKit.dp(this, 6), 0);
 
-        for (int i = 0; i < 4; i++) {
+            for (int i = 0; i < 4; i++) {
             final int idx = i;
             LinearLayout item = new LinearLayout(this);
             item.setOrientation(LinearLayout.VERTICAL);
@@ -659,41 +1458,56 @@ public class MainActivity extends Activity {
             item.addView(tv, tlp);
             item.addView(dot, dlp);
             item.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
+        @Override
+            public void onClick(View v) {
                     selectTab(idx);
-                }
-            });
+            }
+        });
 
             navIcons[i] = iv;
             navLabels[i] = tv;
             navDots[i] = dot;
             bottomNav.addView(item);
-        }
+            }
 
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, UiKit.dp(this, 64));
         lp.gravity = Gravity.BOTTOM;
         lp.setMargins(UiKit.dp(this, 14), 0, UiKit.dp(this, 14), UiKit.dp(this, 12));
         root.addView(bottomNav, lp);
-    }
+            }
 
     private void selectTab(int tab) {
-        searchOverlayOpen = false;
+                searchOverlayOpen = false;
         activeTab = tab;
+        if (musicMode) lastMusicTab = tab; else lastVideoTab = tab;
+        getSharedPreferences("kaitube_prefs", MODE_PRIVATE).edit()
+                .putBoolean("last_app_mode_music", musicMode)
+                .putInt(musicMode ? "last_music_tab" : "last_video_tab", tab)
+                .apply();
         int activeColor = ThemeManager.textPrimary(this);
         int mutedColor = ThemeManager.textMuted(this);
-        for (int i = 0; i < 4; i++) {
+            for (int i = 0; i < 4; i++) {
             boolean on = (i == tab);
             navIcons[i].setColorFilter(on ? ThemeManager.accent(this) : mutedColor, PorterDuff.Mode.SRC_IN);
             navLabels[i].setTextColor(on ? activeColor : mutedColor);
             navLabels[i].setTypeface(on ? UiKit.fontSemiBold(this) : UiKit.fontMedium(this));
             navDots[i].setVisibility(on ? View.VISIBLE : View.INVISIBLE);
-        }
+            }
         AnimKit.animateNavPop(navIcons[tab], navDots[tab]);
         contentHost.removeAllViews();
         View tabView;
-        if (tab == TAB_HOME) {
+        if (musicMode && musicHub != null) {
+            if (tab == 0) {
+                tabView = musicHub.buildHomeView();
+            } else if (tab == 1) {
+                tabView = musicHub.buildExploreView();
+            } else if (tab == 2) {
+                tabView = musicHub.buildSearchView();
+        } else {
+                tabView = musicHub.buildLibraryView();
+            }
+        } else if (tab == TAB_HOME) {
             tabView = buildHomeView();
         } else if (tab == TAB_SUBS) {
             tabView = buildSubsView();
@@ -701,10 +1515,10 @@ public class MainActivity extends Activity {
             tabView = buildDownloadsTabView();
         } else {
             tabView = buildLibraryView();
-        }
+            }
         contentHost.addView(tabView);
         AnimKit.animateTabEnter(tabView);
-    }
+            }
 
     // ==================== TAB 1: HOME (INFINITE SCROLL + NON-LIVE VOD FEED) ====================
 
@@ -729,27 +1543,37 @@ public class MainActivity extends Activity {
                     LinearLayout.LayoutParams.WRAP_CONTENT, UiKit.dp(this, 26));
             ip.setMarginStart(UiKit.dp(this, 8));
             appBar.addView(incogPill, ip);
-        }
+            }
 
         View spacer = new View(this);
         spacer.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
         appBar.addView(spacer);
 
+        LinearLayout modePill = MusicHubController.buildModeSwitchPill(this, false, new Runnable() {
+        @Override
+        public void run() {
+                setMusicMode(true);
+            }
+        });
+        LinearLayout.LayoutParams mplp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        mplp.setMarginEnd(UiKit.dp(this, 4));
+        appBar.addView(modePill, mplp);
+
         appBar.addView(UiKit.iconButton(this, R.drawable.ic_search, 20, 40,
                 ThemeManager.textPrimary(this), new Runnable() {
-                    @Override
-                    public void run() {
+        @Override
+        public void run() {
                         openSearchOverlay();
-                    }
+            }
                 }));
 
         appBar.addView(UiKit.iconButton(this, R.drawable.ic_settings, 20, 40,
                 ThemeManager.textPrimary(this), new Runnable() {
-                    @Override
-                    public void run() {
-                        startActivity(new Intent(MainActivity.this, SettingsActivity.class));
-                        AnimKit.transitionPush(MainActivity.this);
-                    }
+        @Override
+        public void run() {
+                        openSettings(MainActivity.this);
+            }
                 }));
 
         page.addView(appBar);
@@ -773,6 +1597,12 @@ public class MainActivity extends Activity {
         final LinearLayout ptrBar = buildPullRefreshHeader();
         scrollInner.addView(ptrBar);
 
+        final LinearLayout continueRailWrap = new LinearLayout(this);
+        continueRailWrap.setOrientation(LinearLayout.VERTICAL);
+        scrollInner.addView(continueRailWrap);
+        activeContinueRailWrap = continueRailWrap;
+        refreshContinueWatchingRail(true);
+
         final LinearLayout feedContainer = new LinearLayout(this);
         feedContainer.setOrientation(LinearLayout.VERTICAL);
         scrollInner.addView(feedContainer);
@@ -784,9 +1614,10 @@ public class MainActivity extends Activity {
 
         scroll.addView(scrollInner);
         scroll.bindPullToRefresh(ptrBar, mainHandler, new Runnable() {
-            @Override
-            public void run() {
+        @Override
+        public void run() {
                 savedHomeScrollY = 0;
+        refreshContinueWatchingRail(true);
                 loadHomeFeed(feedContainer, loadMoreFooter, true);
             }
         });
@@ -796,31 +1627,11 @@ public class MainActivity extends Activity {
         activeHomeFeedContainer = feedContainer;
         activeHomeLoadMoreFooter = loadMoreFooter;
         activeHomeScrollView = scroll;
-        final float[] pullStartY = {-1f};
-        scroll.setOnTouchListener(new View.OnTouchListener() {
-            @Override
-            public boolean onTouch(View v, MotionEvent ev) {
-                int act = ev.getActionMasked();
-                if (act == MotionEvent.ACTION_DOWN && scroll.getScrollY() == 0) {
-                    pullStartY[0] = ev.getRawY();
-                } else if (act == MotionEvent.ACTION_UP && pullStartY[0] > 0) {
-                    float dy = ev.getRawY() - pullStartY[0];
-                    pullStartY[0] = -1f;
-                    if (scroll.getScrollY() == 0 && dy > UiKit.dp(MainActivity.this, 95) && !homeLoadingMore) {
-                        Toast.makeText(MainActivity.this, "Refreshing feed...", Toast.LENGTH_SHORT).show();
-                        savedHomeScrollY = 0;
-                        loadHomeFeed(feedContainer, loadMoreFooter, true);
-                    }
-                } else if (act == MotionEvent.ACTION_CANCEL) {
-                    pullStartY[0] = -1f;
-                }
-                return false;
-            }
-        });
+
 
         // Infinite scroll listener + save scroll position across tab switches
         scroll.setOnScrollChangeListener(new View.OnScrollChangeListener() {
-            @Override
+        @Override
             public void onScrollChange(View v, int scrollX, int scrollY, int oldScrollX, int oldScrollY) {
                 savedHomeScrollY = scrollY;
                 scheduleViewportPrefetch(feedContainer);
@@ -829,13 +1640,13 @@ public class MainActivity extends Activity {
                 int viewH = scroll.getHeight();
                 if (contentH > 0 && (scrollY + viewH) >= (contentH - UiKit.dp(MainActivity.this, 600))) {
                     loadNextHomePage(feedContainer, loadMoreFooter);
-                }
+            }
             }
         });
 
         rebuildChipsAndLoad(chipsRow, feedContainer, loadMoreFooter, scroll);
         return page;
-    }
+            }
 
     private LinearLayout buildLoadMoreFooter() {
         LinearLayout footer = new LinearLayout(this);
@@ -848,18 +1659,40 @@ public class MainActivity extends Activity {
         footer.addView(pb);
 
         TextView tv = UiKit.label(this, "Loading more videos...", 12.5f,
-                ThemeManager.textMuted(this), UiKit.fontMedium(this));
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    ThemeManager.textMuted(this), UiKit.fontMedium(this));
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         tlp.setMarginStart(UiKit.dp(this, 10));
         footer.addView(tv, tlp);
         return footer;
+            }
+
+    private List<String> buildActiveHomeChips() {
+        List<String> chips = new ArrayList<>();
+        Set<String> seenLow = new HashSet<>();
+        chips.add("All");
+        seenLow.add("all");
+        for (String dyn : RecommendationEngine.getDynamicInterestChips(this)) {
+            if (dyn != null && !dyn.trim().isEmpty() && seenLow.add(dyn.trim().toLowerCase(Locale.ENGLISH))) {
+                chips.add(dyn.trim());
+            }
+        }
+        for (String base : HOME_CHIPS) {
+            if (seenLow.add(base.toLowerCase(Locale.ENGLISH))) {
+                chips.add(base);
+            }
+        }
+        return chips;
     }
 
     private void rebuildChipsAndLoad(final LinearLayout chipsRow, final LinearLayout feedContainer,
                                      final LinearLayout loadMoreFooter, final ScrollView scroll) {
         chipsRow.removeAllViews();
-        for (final String chip : HOME_CHIPS) {
+        List<String> activeChips = buildActiveHomeChips();
+        if (!activeChips.contains(selectedChip)) {
+            selectedChip = "All";
+        }
+        for (final String chip : activeChips) {
             chipsRow.addView(UiKit.chip(this, chip, chip.equals(selectedChip), new Runnable() {
                 @Override
                 public void run() {
@@ -886,46 +1719,53 @@ public class MainActivity extends Activity {
                 homeFeedPage = sessionHomePages.get(selectedChip);
                 homeSeenIds.clear();
                 homeLoadingMore = false;
-                loadMoreFooter.setVisibility(View.GONE);
+        loadMoreFooter.setVisibility(View.GONE);
                 feedContainer.removeAllViews();
                 for (KaiTubeModels.VideoItem item : cached) {
+                    if (FeedBrainStore.isHidden(MainActivity.this, item)) continue;
                     homeSeenIds.add(item.id);
-                    feedContainer.addView(VideoCardBuilder.feedCard(MainActivity.this, item, videoActions));
+                    View card = VideoCardBuilder.feedCard(MainActivity.this, item, videoActions);
+                    card.setTag(item);
+                    feedContainer.addView(card);
                 }
                 if (activeHomeScrollView != null && savedHomeScrollY > 0) {
                     final int restoreY = savedHomeScrollY;
                     activeHomeScrollView.post(new Runnable() {
-                        @Override
-                        public void run() {
+        @Override
+        public void run() {
                             if (activeHomeScrollView != null) activeHomeScrollView.scrollTo(0, restoreY);
-                        }
-                    });
-                }
-                return;
             }
-        }
+        });
+            }
+            return;
+            }
+            }
 
         final int gen = ++homeGeneration;
         homeFeedPage = null;
-        homeSeenIds.clear();
+                homeSeenIds.clear();
         homeLoadingMore = true;
         loadMoreFooter.setVisibility(View.GONE);
-        feedContainer.removeAllViews();
+                feedContainer.removeAllViews();
 
         if (!isOnline()) {
-            homeLoadingMore = false;
+                homeLoadingMore = false;
             feedContainer.addView(buildOfflineState());
             return;
-        }
+            }
 
         // Phase 1: Instant 0ms disk-cached Home feed (exact KaiTube startup feel!)
         final boolean[] showedDiskCache = {false};
         if (!forceRefresh) {
             List<KaiTubeModels.VideoItem> diskCached = YouTubeRepository.loadHomeFeedCache(this, selectedChip);
+            FeedBrainStore.filterExclusions(this, diskCached);
             if (!diskCached.isEmpty()) {
                 showedDiskCache[0] = true;
                 for (KaiTubeModels.VideoItem item : diskCached) {
-                    feedContainer.addView(VideoCardBuilder.feedCard(MainActivity.this, item, videoActions));
+                    if (item.id != null) homeSeenIds.add(item.id);
+                    View card = VideoCardBuilder.feedCard(MainActivity.this, item, videoActions);
+                    card.setTag(item);
+                    feedContainer.addView(card);
                 }
                 YouTubeRepository.prefetchViewport(diskCached);
             }
@@ -934,15 +1774,23 @@ public class MainActivity extends Activity {
             addVideoListSkeleton(feedContainer, 4);
         }
 
-        YouTubeRepository.fetchHomeFeed(this, selectedChip, new YouTubeRepository.Callback<KaiTubeModels.FeedPage>() {
+        final String chipForRequest = selectedChip;
+        YouTubeRepository.fetchHomeFeed(this, chipForRequest, new YouTubeRepository.Callback<KaiTubeModels.FeedPage>() {
             @Override
-            public void onSuccess(KaiTubeModels.FeedPage page) {
+            public void onSuccess(final KaiTubeModels.FeedPage page) {
                 if (gen != homeGeneration) return;
                 homeLoadingMore = false;
                 homeFeedPage = page;
-                feedContainer.removeAllViews();
 
-                if (page.items.isEmpty()) {
+                final List<KaiTubeModels.VideoItem> savedList = new ArrayList<>();
+                for (KaiTubeModels.VideoItem item : page.items) {
+                    if (item != null && !FeedBrainStore.isHidden(MainActivity.this, item)) {
+                        savedList.add(item);
+                    }
+                }
+                if (savedList.isEmpty()) {
+                    if (showedDiskCache[0]) return;
+                    feedContainer.removeAllViews();
                     feedContainer.addView(buildEmptyState("No videos found",
                             "Try another topic chip or pull fresh results.", "Retry", new Runnable() {
                                 @Override
@@ -953,73 +1801,112 @@ public class MainActivity extends Activity {
                     return;
                 }
 
-                List<KaiTubeModels.VideoItem> savedList = new ArrayList<>();
-                int cardIdx = 0;
-                for (KaiTubeModels.VideoItem item : page.items) {
-                    homeSeenIds.add(item.id);
-                    savedList.add(item);
-                    View card = VideoCardBuilder.feedCard(MainActivity.this, item, videoActions);
-                    feedContainer.addView(card);
-                    AnimKit.animateCardEntrance(card, cardIdx++);
+                sessionHomeItems.put(chipForRequest, savedList);
+                sessionHomePages.put(chipForRequest, page);
+                YouTubeRepository.saveHomeFeedCache(MainActivity.this, chipForRequest, savedList);
+
+                // Flow HomeSnapshotStore non-jumping UX: if user already scrolled down the instant snapshot,
+                // show a sleek "New videos available" pill at top instead of yanking their scroll position!
+                if (showedDiskCache[0] && savedHomeScrollY >= UiKit.dp(MainActivity.this, 120)) {
+                    LinearLayout bannerWrap = new LinearLayout(MainActivity.this);
+                    bannerWrap.setGravity(Gravity.CENTER);
+                    bannerWrap.setPadding(0, UiKit.dp(MainActivity.this, 6), 0, UiKit.dp(MainActivity.this, 10));
+                    TextView pill = UiKit.label(MainActivity.this, "New videos available  ·  Tap to refresh", 12.5f,
+                            ThemeManager.onAccentColor(MainActivity.this), UiKit.fontSemiBold(MainActivity.this));
+                    pill.setBackground(UiKit.roundedRect(ThemeManager.accent(MainActivity.this), UiKit.dp(MainActivity.this, 18), 0, 0));
+                    pill.setPadding(UiKit.dp(MainActivity.this, 14), UiKit.dp(MainActivity.this, 7),
+                            UiKit.dp(MainActivity.this, 14), UiKit.dp(MainActivity.this, 7));
+                    pill.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            renderFreshHomeList(feedContainer, savedList);
+                            if (activeHomeScrollView != null) activeHomeScrollView.smoothScrollTo(0, 0);
+                            savedHomeScrollY = 0;
+                        }
+                    });
+                    AnimKit.applyPressScale(pill);
+                    bannerWrap.addView(pill);
+                    feedContainer.addView(bannerWrap, 0);
+                    return;
                 }
-                sessionHomeItems.put(selectedChip, savedList);
-                sessionHomePages.put(selectedChip, page);
-                YouTubeRepository.saveHomeFeedCache(MainActivity.this, selectedChip, savedList);
-                YouTubeRepository.prefetchViewport(savedList);
+
+                renderFreshHomeList(feedContainer, savedList);
             }
 
-            @Override
+        @Override
             public void onError(String message) {
                 if (gen != homeGeneration) return;
                 homeLoadingMore = false;
                 if (showedDiskCache[0]) return;
                 feedContainer.removeAllViews();
                 feedContainer.addView(buildEmptyState("Could not load feed", message, "Retry", new Runnable() {
-                    @Override
-                    public void run() {
-                        loadHomeFeed(feedContainer, loadMoreFooter, true);
-                    }
+        @Override
+        public void run() {
+                loadHomeFeed(feedContainer, loadMoreFooter, true);
+            }
                 }));
             }
         });
+            }
+
+    private void renderFreshHomeList(LinearLayout feedContainer, List<KaiTubeModels.VideoItem> list) {
+        feedContainer.removeAllViews();
+        homeSeenIds.clear();
+        int cardIdx = 0;
+        for (KaiTubeModels.VideoItem item : list) {
+            if (item == null || FeedBrainStore.isHidden(this, item)) continue;
+            homeSeenIds.add(item.id);
+            View card = VideoCardBuilder.feedCard(this, item, videoActions);
+            card.setTag(item);
+            feedContainer.addView(card);
+            AnimKit.animateCardEntrance(card, cardIdx++);
+        }
+        FeedBrainStore.recordImpressions(this, list);
+        YouTubeRepository.prefetchViewport(list);
     }
 
     private void loadNextHomePage(final LinearLayout feedContainer, final LinearLayout loadMoreFooter) {
-        if (homeLoadingMore || homeFeedPage == null) return;
+                if (homeLoadingMore || homeFeedPage == null) return;
         final int gen = homeGeneration;
         homeLoadingMore = true;
         loadMoreFooter.setVisibility(View.VISIBLE);
 
         YouTubeRepository.fetchNextPage(homeFeedPage, homeSeenIds, new YouTubeRepository.Callback<KaiTubeModels.FeedPage>() {
-            @Override
+        @Override
             public void onSuccess(KaiTubeModels.FeedPage next) {
                 if (gen != homeGeneration) return;
                 homeLoadingMore = false;
-                loadMoreFooter.setVisibility(View.GONE);
+        loadMoreFooter.setVisibility(View.GONE);
                 homeFeedPage = next;
 
                 List<KaiTubeModels.VideoItem> savedList = sessionHomeItems.get(selectedChip);
                 if (savedList == null) {
                     savedList = new ArrayList<>();
-                    sessionHomeItems.put(selectedChip, savedList);
-                }
+                sessionHomeItems.put(selectedChip, savedList);
+            }
+                List<KaiTubeModels.VideoItem> newlyShown = new ArrayList<>();
                 for (KaiTubeModels.VideoItem item : next.items) {
+                    if (FeedBrainStore.isHidden(MainActivity.this, item)) continue;
                     if (homeSeenIds.add(item.id)) {
                         savedList.add(item);
-                        feedContainer.addView(VideoCardBuilder.feedCard(MainActivity.this, item, videoActions));
+                        newlyShown.add(item);
+                        View card = VideoCardBuilder.feedCard(MainActivity.this, item, videoActions);
+                        card.setTag(item);
+                        feedContainer.addView(card);
                     }
                 }
+                FeedBrainStore.recordImpressions(MainActivity.this, newlyShown);
                 sessionHomePages.put(selectedChip, next);
             }
 
-            @Override
+        @Override
             public void onError(String message) {
                 if (gen != homeGeneration) return;
                 homeLoadingMore = false;
-                loadMoreFooter.setVisibility(View.GONE);
+        loadMoreFooter.setVisibility(View.GONE);
             }
         });
-    }
+            }
 
     // ==================== TAB 2: SUBSCRIPTIONS ====================
 
@@ -1037,7 +1924,7 @@ public class MainActivity extends Activity {
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(UiKit.dp(this, 16), topInsetPx + UiKit.dp(this, 10),
                 UiKit.dp(this, 14), UiKit.dp(this, 10));
-        currentHeaderView = header;
+                currentHeaderView = header;
 
         TextView title = UiKit.label(this, "Subscriptions", 20f,
                 ThemeManager.textPrimary(this), UiKit.fontBold(this));
@@ -1052,26 +1939,26 @@ public class MainActivity extends Activity {
             manageBtn.setBackground(UiKit.roundedRect(ThemeManager.surface2Color(this), UiKit.dp(this, 16), 0, 0));
             manageBtn.setPadding(UiKit.dp(this, 12), UiKit.dp(this, 6), UiKit.dp(this, 12), UiKit.dp(this, 6));
             manageBtn.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
+        @Override
+            public void onClick(View v) {
                     showManageSubsSheet(subs);
-                }
-            });
+            }
+        });
             header.addView(manageBtn);
-        }
+            }
         page.addView(header);
 
         if (subs.isEmpty()) {
             page.addView(buildEmptyState("No subscriptions yet",
                     "Subscribe to channels locally without needing a Google account.",
                     "Browse Home", new Runnable() {
-                        @Override
-                        public void run() {
-                            selectTab(TAB_HOME);
-                        }
-                    }));
-            return page;
-        }
+        @Override
+        public void run() {
+            selectTab(TAB_HOME);
+            }
+                }));
+        return page;
+            }
 
         // Perfectly circular channel avatar rail (no oval stretch, no fake "A" circle)
         HorizontalScrollView railScroll = new HorizontalScrollView(this);
@@ -1104,14 +1991,14 @@ public class MainActivity extends Activity {
         subInner.addView(subFeed);
         sv.addView(subInner);
         sv.bindPullToRefresh(subPtrBar, mainHandler, new Runnable() {
-            @Override
-            public void run() {
+        @Override
+        public void run() {
                 YouTubeRepository.invalidateSubscriptionsCache();
                 renderSubsRailAndFeed(rail, filterRow, subs, subFeed, sv);
             }
         });
         sv.setOnScrollChangeListener(new View.OnScrollChangeListener() {
-            @Override
+        @Override
             public void onScrollChange(View v, int scrollX, int scrollY, int oldScrollX, int oldScrollY) {
                 scheduleViewportPrefetch(subFeed);
             }
@@ -1119,9 +2006,9 @@ public class MainActivity extends Activity {
         page.addView(sv, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        renderSubsRailAndFeed(rail, filterRow, subs, subFeed, sv);
+                renderSubsRailAndFeed(rail, filterRow, subs, subFeed, sv);
         return page;
-    }
+            }
 
     private void renderSubsRailAndFeed(final LinearLayout rail, final LinearLayout filterRow,
                                        final List<KaiTubeModels.ChannelData> subs,
@@ -1132,15 +2019,15 @@ public class MainActivity extends Activity {
             boolean on = ch.url.equals(selectedSubUrl);
             if (on) activeChannel = ch;
             rail.addView(subRailCell(ch.name, ch.avatarUrl, on, new Runnable() {
-                @Override
-                public void run() {
+        @Override
+        public void run() {
                     // Tap active channel again to return to All subscriptions
                     selectedSubUrl = ch.url.equals(selectedSubUrl) ? "" : ch.url;
                     sv.scrollTo(0, 0);
-                    renderSubsRailAndFeed(rail, filterRow, subs, subFeed, sv);
-                }
-            }));
-        }
+                renderSubsRailAndFeed(rail, filterRow, subs, subFeed, sv);
+            }
+                }));
+            }
 
         rebuildSubFilterChips(filterRow, subFeed);
 
@@ -1149,55 +2036,55 @@ public class MainActivity extends Activity {
 
         if (activeChannel == null) {
             YouTubeRepository.fetchSubscriptionsFeed(subs, new YouTubeRepository.Callback<List<KaiTubeModels.VideoItem>>() {
-                @Override
+        @Override
                 public void onSuccess(List<KaiTubeModels.VideoItem> items) {
                     cachedSubFeed.clear();
                     cachedSubFeed.addAll(items);
                     renderFilteredSubFeed(subFeed, null);
                     YouTubeRepository.prefetchViewport(cachedSubFeed);
-                }
+            }
 
-                @Override
-                public void onError(String message) {
-                    subFeed.removeAllViews();
+        @Override
+            public void onError(String message) {
+        subFeed.removeAllViews();
                     subFeed.addView(buildEmptyState("Could not refresh subscriptions", message, null, null));
-                }
-            });
+            }
+        });
         } else {
             final KaiTubeModels.ChannelData chTarget = activeChannel;
             YouTubeRepository.fetchChannel(chTarget.url, new YouTubeRepository.Callback<KaiTubeModels.ChannelData>() {
-                @Override
+        @Override
                 public void onSuccess(KaiTubeModels.ChannelData ch) {
                     cachedSubFeed.clear();
                     cachedSubFeed.addAll(ch.videos);
                     renderFilteredSubFeed(subFeed, ch);
                     YouTubeRepository.prefetchViewport(cachedSubFeed);
-                }
+            }
 
-                @Override
-                public void onError(String message) {
-                    subFeed.removeAllViews();
+        @Override
+            public void onError(String message) {
+        subFeed.removeAllViews();
                     subFeed.addView(buildEmptyState("Could not load channel", message, null, null));
-                }
-            });
-        }
-    }
+            }
+        });
+            }
+            }
 
     private void rebuildSubFilterChips(final LinearLayout filterRow, final LinearLayout subFeed) {
         filterRow.removeAllViews();
         String[] filters = {"All", "Today", "This week", "Unwatched", "10+ min"};
         for (final String f : filters) {
             filterRow.addView(UiKit.chip(this, f, f.equals(selectedSubFilter), new Runnable() {
-                @Override
-                public void run() {
+        @Override
+        public void run() {
                     selectedSubFilter = f;
-                    rebuildSubFilterChips(filterRow, subFeed);
+        rebuildSubFilterChips(filterRow, subFeed);
                     renderFilteredSubFeed(subFeed, null);
                     YouTubeRepository.prefetchViewport(cachedSubFeed);
-                }
-            }));
-        }
-    }
+            }
+                }));
+            }
+            }
 
     private void renderFilteredSubFeed(LinearLayout subFeed, final KaiTubeModels.ChannelData selectedChannel) {
         subFeed.removeAllViews();
@@ -1207,24 +2094,24 @@ public class MainActivity extends Activity {
             bar.setGravity(Gravity.CENTER_VERTICAL);
             bar.setPadding(UiKit.dp(this, 14), 0, UiKit.dp(this, 14), UiKit.dp(this, 12));
             TextView nameTv = UiKit.label(this, selectedChannel.name, 15f,
-                    ThemeManager.textPrimary(this), UiKit.fontBold(this));
+                ThemeManager.textPrimary(this), UiKit.fontBold(this));
             nameTv.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             bar.addView(nameTv);
             bar.addView(UiKit.actionPill(this, R.drawable.ic_chevron_right, "View channel", false, new Runnable() {
-                @Override
-                public void run() {
+        @Override
+        public void run() {
                     VideoCardBuilder.openChannel(MainActivity.this, selectedChannel.url, selectedChannel.name);
-                }
-            }));
+            }
+                }));
             subFeed.addView(bar);
-        }
+            }
 
         Set<String> watchedIds = new HashSet<>();
         if ("Unwatched".equals(selectedSubFilter)) {
             for (KaiTubeModels.VideoItem h : KaiTubeDb.get(this).getHistory(50)) {
                 watchedIds.add(h.id);
             }
-        }
+            }
 
         int shown = 0;
         for (KaiTubeModels.VideoItem item : cachedSubFeed) {
@@ -1242,23 +2129,23 @@ public class MainActivity extends Activity {
             }
             subFeed.addView(VideoCardBuilder.feedCard(this, item, videoActions));
             shown++;
-        }
+            }
 
         if (shown == 0) {
             subFeed.addView(buildEmptyState("No videos match \"" + selectedSubFilter + "\"",
                     "Try switching to All to see all recent uploads.", null, null));
-        }
-    }
+            }
+            }
 
     private void showManageSubsSheet(final List<KaiTubeModels.ChannelData> subs) {
         UiKit.showBottomSheet(this, "All subscriptions (" + subs.size() + ")",
                 "Tap a channel to open it", new UiKit.SheetContentBuilder() {
-                    @Override
+        @Override
                     public void build(LinearLayout body, final Dialog dialog) {
-                        for (final KaiTubeModels.ChannelData ch : subs) {
+        for (final KaiTubeModels.ChannelData ch : subs) {
                             LinearLayout row = new LinearLayout(MainActivity.this);
-                            row.setOrientation(LinearLayout.HORIZONTAL);
-                            row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
                             row.setPadding(UiKit.dp(MainActivity.this, 12), UiKit.dp(MainActivity.this, 10),
                                     UiKit.dp(MainActivity.this, 12), UiKit.dp(MainActivity.this, 10));
                             row.addView(UiKit.channelAvatarView(MainActivity.this, ch.name, ch.avatarUrl, 40));
@@ -1272,28 +2159,28 @@ public class MainActivity extends Activity {
 
                             TextView unsub = UiKit.pillButton(MainActivity.this, "Unsubscribe", false);
                             unsub.setOnClickListener(new View.OnClickListener() {
-                                @Override
-                                public void onClick(View v) {
+        @Override
+            public void onClick(View v) {
                                     KaiTubeDb.get(MainActivity.this).setSubscribed(ch.url, ch.name, ch.avatarUrl, false);
                                     dialog.dismiss();
                                     selectedSubUrl = "";
                                     selectTab(TAB_SUBS);
-                                }
-                            });
+            }
+        });
                             row.addView(unsub);
 
                             row.setOnClickListener(new View.OnClickListener() {
-                                @Override
-                                public void onClick(View v) {
+        @Override
+            public void onClick(View v) {
                                     dialog.dismiss();
                                     VideoCardBuilder.openChannel(MainActivity.this, ch.url, ch.name);
-                                }
-                            });
+            }
+        });
                             body.addView(row);
-                        }
-                    }
-                });
-    }
+            }
+            }
+        });
+            }
 
     private LinearLayout subRailCell(String name, String avatarUrl, boolean selected, final Runnable onClick) {
         LinearLayout cell = new LinearLayout(this);
@@ -1329,23 +2216,27 @@ public class MainActivity extends Activity {
         cell.addView(lbl);
 
         cell.setOnClickListener(new View.OnClickListener() {
-            @Override
+        @Override
             public void onClick(View v) {
                 onClick.run();
             }
         });
         return cell;
-    }
+            }
 
     // ==================== TAB 3: SEARCH (INFINITE SCROLL + EXACT .searchfield) ====================
 
     private void openSearchOverlay() {
+        openSearchOverlayWithQuery(null);
+            }
+
+    private void openSearchOverlayWithQuery(String initialQuery) {
         searchOverlayOpen = true;
         contentHost.removeAllViews();
-        View sv = buildSearchView();
+        View sv = buildSearchView(initialQuery);
         contentHost.addView(sv);
         AnimKit.animateTabEnter(sv);
-    }
+            }
 
     private void addVideoListSkeleton(LinearLayout container, int count) {
         boolean isLight = ThemeManager.isLight(this);
@@ -1391,12 +2282,12 @@ public class MainActivity extends Activity {
             meta.addView(txtCol, tlp);
             card.addView(meta);
             container.addView(card);
-        }
-    }
+            }
+            }
 
     private LinearLayout buildPullRefreshHeader() {
-        LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout bar = new LinearLayout(this);
+            bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER);
         bar.setVisibility(View.GONE);
         bar.setPadding(0, UiKit.dp(this, 10), 0, UiKit.dp(this, 12));
@@ -1406,95 +2297,140 @@ public class MainActivity extends Activity {
         pblp.setMarginEnd(UiKit.dp(this, 8));
         bar.addView(pb, pblp);
         TextView tv = UiKit.label(this, "Pull down to refresh", 12f,
-                ThemeManager.textMuted(this), UiKit.fontMedium(this));
+                    ThemeManager.textMuted(this), UiKit.fontMedium(this));
         bar.addView(tv);
         return bar;
-    }
+            }
 
-    /**
+/**
      * Native Pull-to-Refresh ScrollView that intercepts top overscroll in dispatchTouchEvent
      * so clickable video cards inside never swallow the pull-down gesture.
-     */
+ */
     private static final class PullToRefreshScrollView extends ScrollView {
         private LinearLayout ptrBar;
         private Handler handler;
         private Runnable onRefresh;
+        private float startX = -1f;
         private float startY = -1f;
         private boolean ready = false;
         private boolean pulling = false;
         private boolean hapticFired = false;
+        private boolean lockedHorizontal = false;
+        private boolean childDisallowed = false;
 
         PullToRefreshScrollView(Context ctx) {
             super(ctx);
-        }
+            }
 
         void bindPullToRefresh(LinearLayout bar, Handler h, Runnable refreshAction) {
             this.ptrBar = bar;
             this.handler = h;
             this.onRefresh = refreshAction;
-        }
+            }
+
+        @Override
+        public void requestDisallowInterceptTouchEvent(boolean disallowIntercept) {
+            childDisallowed = disallowIntercept;
+            if (disallowIntercept && !pulling) {
+                lockedHorizontal = true;
+            }
+            super.requestDisallowInterceptTouchEvent(disallowIntercept);
+            }
+
+        private boolean isTouchInsideHorizontalScroll(View root, float rawX, float rawY) {
+            if (root == null || root.getVisibility() != View.VISIBLE) return false;
+            if (root instanceof HorizontalScrollView) {
+                int[] loc = new int[2];
+                root.getLocationOnScreen(loc);
+                if (rawX >= loc[0] && rawX <= loc[0] + root.getWidth()
+                        && rawY >= loc[1] && rawY <= loc[1] + root.getHeight()) {
+                        return true;
+            }
+            }
+            if (root instanceof ViewGroup) {
+                ViewGroup vg = (ViewGroup) root;
+                for (int i = 0; i < vg.getChildCount(); i++) {
+                    if (isTouchInsideHorizontalScroll(vg.getChildAt(i), rawX, rawY)) {
+                        return true;
+            }
+            }
+            }
+                return false;
+            }
 
         @Override
         public boolean dispatchTouchEvent(MotionEvent ev) {
             if (ptrBar != null && onRefresh != null) {
                 int act = ev.getActionMasked();
-                int triggerPx = UiKit.dp(getContext(), 64);
+                int triggerPx = UiKit.dp(getContext(), 72);
+                int slopPx = UiKit.dp(getContext(), 12);
                 if (act == MotionEvent.ACTION_DOWN) {
-                    startY = (getScrollY() <= 0) ? ev.getRawY() : -1f;
+                    boolean inHoriz = isTouchInsideHorizontalScroll(this, ev.getRawX(), ev.getRawY());
+                    startX = ev.getRawX();
+                    startY = (!inHoriz && getScrollY() <= 0) ? ev.getRawY() : -1f;
                     ready = false;
                     pulling = false;
                     hapticFired = false;
+                    lockedHorizontal = inHoriz;
+                    childDisallowed = false;
                 } else if (act == MotionEvent.ACTION_MOVE) {
-                    if (getScrollY() <= 0 && startY < 0f) {
-                        startY = ev.getRawY();
-                    }
-                    if (getScrollY() <= 0 && startY >= 0f) {
+                    if (!lockedHorizontal && !childDisallowed && getScrollY() <= 0 && startY >= 0f) {
+                        float dx = Math.abs(ev.getRawX() - startX);
                         float dy = ev.getRawY() - startY;
-                        if (dy > UiKit.dp(getContext(), 18)) {
+                        if (!pulling && dx > slopPx && dx >= Math.abs(dy) * 0.85f) {
+                lockedHorizontal = true;
+                        } else if (!lockedHorizontal && dy > UiKit.dp(getContext(), 28) && dy > dx * 1.6f) {
                             pulling = true;
-                            ptrBar.setVisibility(View.VISIBLE);
+                            if (ptrBar.getVisibility() != View.VISIBLE) {
+                                ptrBar.setVisibility(View.VISIBLE);
+            }
                             TextView tv = (TextView) ptrBar.getChildAt(1);
                             if (dy >= triggerPx) {
-                                ready = true;
-                                tv.setText("Release to refresh");
-                                tv.setTextColor(ThemeManager.accent(getContext()));
-                                if (!hapticFired) {
-                                    hapticFired = true;
-                                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                                }
-                            } else {
-                                ready = false;
+                                if (!ready) {
+                                    ready = true;
+                                    tv.setText("Release to refresh");
+                                    tv.setTextColor(ThemeManager.accent(getContext()));
+                                    if (!hapticFired) {
+                                        hapticFired = true;
+                                        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            }
+            }
+                            } else if (ready) {
+                    ready = false;
                                 tv.setText("Pull down to refresh");
                                 tv.setTextColor(ThemeManager.textMuted(getContext()));
-                            }
-                        }
-                    }
+            }
+            }
+            }
                 } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
                     if (ready && act == MotionEvent.ACTION_UP) {
-                        TextView tv = (TextView) ptrBar.getChildAt(1);
+                            TextView tv = (TextView) ptrBar.getChildAt(1);
                         tv.setText("Refreshing...");
                         tv.setTextColor(ThemeManager.textPrimary(getContext()));
                         onRefresh.run();
                         if (handler != null) {
                             handler.postDelayed(new Runnable() {
-                                @Override
-                                public void run() {
+        @Override
+        public void run() {
                                     ptrBar.setVisibility(View.GONE);
-                                }
+            }
                             }, 950);
-                        }
+            }
                     } else if (pulling) {
-                        ptrBar.setVisibility(View.GONE);
-                    }
+                                    ptrBar.setVisibility(View.GONE);
+            }
+                    startX = -1f;
                     startY = -1f;
                     ready = false;
                     pulling = false;
                     hapticFired = false;
-                }
+                    lockedHorizontal = false;
+                    childDisallowed = false;
+            }
             }
             return super.dispatchTouchEvent(ev);
-        }
-    }
+            }
+            }
 
     // ==================== TAB 3: DOWNLOADS HUB (ALL DOWNLOADS + LIVE CONTROLS) ====================
 
@@ -1507,7 +2443,7 @@ public class MainActivity extends Activity {
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(UiKit.dp(this, 16), topInsetPx + UiKit.dp(this, 10),
                 UiKit.dp(this, 10), UiKit.dp(this, 10));
-        currentHeaderView = header;
+                currentHeaderView = header;
 
         TextView title = UiKit.label(this, "Downloads", 20f,
                 ThemeManager.textPrimary(this), UiKit.fontBold(this));
@@ -1516,18 +2452,17 @@ public class MainActivity extends Activity {
 
         header.addView(UiKit.iconButton(this, R.drawable.ic_search, 20, 40,
                 ThemeManager.textPrimary(this), new Runnable() {
-                    @Override
-                    public void run() {
+        @Override
+        public void run() {
                         openSearchOverlay();
-                    }
+            }
                 }));
         header.addView(UiKit.iconButton(this, R.drawable.ic_settings, 20, 40,
                 ThemeManager.textPrimary(this), new Runnable() {
-                    @Override
-                    public void run() {
-                        startActivity(new Intent(MainActivity.this, SettingsActivity.class));
-                        AnimKit.transitionPush(MainActivity.this);
-                    }
+        @Override
+        public void run() {
+                        openSettings(MainActivity.this);
+            }
                 }));
         page.addView(header);
 
@@ -1549,26 +2484,26 @@ public class MainActivity extends Activity {
 
         final Runnable[] rebuildFilters = new Runnable[1];
         rebuildFilters[0] = new Runnable() {
-            @Override
-            public void run() {
-                filterRow.removeAllViews();
+        @Override
+        public void run() {
+        filterRow.removeAllViews();
                 String[] opts = {"All", "Active", "Completed"};
                 for (final String opt : opts) {
                     filterRow.addView(UiKit.chip(MainActivity.this, opt, opt.equals(downloadsFilter), new Runnable() {
-                        @Override
-                        public void run() {
+        @Override
+        public void run() {
                             downloadsFilter = opt;
                             rebuildFilters[0].run();
                             renderEmbeddedDownloads(listBox);
-                        }
-                    }));
-                }
             }
-        };
-        rebuildFilters[0].run();
-        renderEmbeddedDownloads(listBox);
+                }));
+            }
+            }
+    };
+                            rebuildFilters[0].run();
+                            renderEmbeddedDownloads(listBox);
         return page;
-    }
+            }
 
     private void renderEmbeddedDownloads(LinearLayout listBox) {
         if (listBox == null) return;
@@ -1581,7 +2516,7 @@ public class MainActivity extends Activity {
             if ("Active".equals(downloadsFilter) && st == KaiTubeModels.DownloadItem.STATUS_COMPLETED) continue;
             if ("Completed".equals(downloadsFilter) && st != KaiTubeModels.DownloadItem.STATUS_COMPLETED) continue;
             items.add(d);
-        }
+            }
 
         if (items.isEmpty()) {
             LinearLayout empty = new LinearLayout(this);
@@ -1600,7 +2535,7 @@ public class MainActivity extends Activity {
             empty.addView(t2);
             listBox.addView(empty);
             return;
-        }
+            }
 
         for (final KaiTubeModels.DownloadItem d : items) {
             DownloadService.LiveProgress live = DownloadService.getLiveProgress(d.videoId);
@@ -1618,7 +2553,7 @@ public class MainActivity extends Activity {
             card.setBackground(UiKit.roundedRect(ThemeManager.surfaceColor(this),
                     UiKit.dp(this, ThemeManager.cardCornerDp(this)), 1, ThemeManager.lineColor(this)));
             card.setPadding(UiKit.dp(this, 12), UiKit.dp(this, 12), UiKit.dp(this, 12), UiKit.dp(this, 12));
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             clp.bottomMargin = UiKit.dp(this, 10);
 
@@ -1630,23 +2565,23 @@ public class MainActivity extends Activity {
             thWrap.setBackgroundColor(ThemeManager.surface2Color(this));
             thWrap.setClipToOutline(true);
             thWrap.setOutlineProvider(new ViewOutlineProvider() {
-                @Override
-                public void getOutline(View view, Outline outline) {
+        @Override
+            public void getOutline(View view, Outline outline) {
                     outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), UiKit.dp(MainActivity.this, 8));
-                }
-            });
+            }
+        });
             LinearLayout.LayoutParams thlp = new LinearLayout.LayoutParams(UiKit.dp(this, 96), UiKit.dp(this, 56));
             thlp.setMarginEnd(UiKit.dp(this, 11));
             ImageView thumb = new ImageView(this);
             thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
             if (d.thumbnailUrl != null && !d.thumbnailUrl.isEmpty()) ImageLoader.load(thumb, d.thumbnailUrl);
             thWrap.addView(thumb, new FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
             topRow.addView(thWrap, thlp);
 
-            LinearLayout info = new LinearLayout(this);
-            info.setOrientation(LinearLayout.VERTICAL);
-            info.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout info = new LinearLayout(this);
+        info.setOrientation(LinearLayout.VERTICAL);
+        info.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             TextView tvTitle = UiKit.label(this, d.title, 13.5f,
                     ThemeManager.textPrimary(this), UiKit.fontSemiBold(this));
             tvTitle.setMaxLines(2);
@@ -1688,37 +2623,37 @@ public class MainActivity extends Activity {
             if (status == KaiTubeModels.DownloadItem.STATUS_COMPLETED) {
                 TextView play = UiKit.pillButton(this, "Play offline", true);
                 play.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
+        @Override
+            public void onClick(View v) {
                         Intent i = new Intent(MainActivity.this, PlayerActivity.class);
                         i.putExtra(PlayerActivity.EXTRA_LOCAL_DOWNLOAD, d);
-                        startActivity(i);
-                        AnimKit.transitionPlayerOpen(MainActivity.this);
-                    }
-                });
+                startActivity(i);
+                AnimKit.transitionPlayerOpen(MainActivity.this);
+            }
+        });
                 acts.addView(play);
             } else if (status == KaiTubeModels.DownloadItem.STATUS_DOWNLOADING) {
                 TextView pause = UiKit.pillButton(this, "Pause", false);
                 pause.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
+        @Override
+            public void onClick(View v) {
                         Intent pi = new Intent(MainActivity.this, DownloadService.class)
                                 .setAction(DownloadService.ACTION_PAUSE)
                                 .putExtra(DownloadService.EXTRA_VIDEO_ID, d.videoId);
                         startService(pi);
-                        renderEmbeddedDownloads(listBox);
-                    }
-                });
+                            renderEmbeddedDownloads(listBox);
+            }
+        });
                 acts.addView(pause);
-            } else {
+        } else {
                 TextView resume = UiKit.pillButton(this, "Resume", true);
                 resume.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
+        @Override
+            public void onClick(View v) {
                         DownloadService.enqueue(MainActivity.this, d);
-                        renderEmbeddedDownloads(listBox);
-                    }
-                });
+                            renderEmbeddedDownloads(listBox);
+            }
+        });
                 acts.addView(resume);
             }
 
@@ -1727,21 +2662,28 @@ public class MainActivity extends Activity {
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             dlp.setMarginStart(UiKit.dp(this, 8));
             del.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
+        @Override
+            public void onClick(View v) {
                     DownloadService.deleteCompletely(MainActivity.this, d.videoId, d.localPath);
-                    renderEmbeddedDownloads(listBox);
-                }
-            });
+                            renderEmbeddedDownloads(listBox);
+            }
+        });
             acts.addView(del, dlp);
             card.addView(acts);
             listBox.addView(card, clp);
-        }
-    }
+            }
+            }
 
     private View buildSearchView() {
-        LinearLayout page = new LinearLayout(this);
+        return buildSearchView(null);
+    }
+
+    private View buildSearchView(final String initialQuery) {
+        final LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
+        page.setFocusable(true);
+        page.setFocusableInTouchMode(true);
+        activeSearchPage = page;
 
         LinearLayout searchWrap = new LinearLayout(this);
         searchWrap.setOrientation(LinearLayout.HORIZONTAL);
@@ -1752,11 +2694,11 @@ public class MainActivity extends Activity {
 
         searchWrap.addView(UiKit.iconButton(this, R.drawable.ic_back, 20, 40,
                 ThemeManager.textPrimary(this), new Runnable() {
-                    @Override
-                    public void run() {
-                        searchOverlayOpen = false;
-                        selectTab(activeTab);
-                    }
+        @Override
+        public void run() {
+                searchOverlayOpen = false;
+            selectTab(activeTab);
+            }
                 }));
 
         // Exact .searchfield: 44dp height, 12dp radius, #1C1C21, crisp ic_search + borderless input + ic_close
@@ -1783,6 +2725,25 @@ public class MainActivity extends Activity {
         input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         input.setPadding(UiKit.dp(this, 10), 0, UiKit.dp(this, 6), 0);
         input.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+        activeSearchInput = input;
+        input.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                input.setCursorVisible(true);
+                input.requestFocus();
+                try {
+                    android.view.inputmethod.InputMethodManager imm =
+                            (android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                    if (imm != null) imm.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+                } catch (Throwable ignored) {}
+            }
+        });
+        input.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                input.setCursorVisible(hasFocus);
+            }
+        });
         field.addView(input);
 
         final ScrollView sv = new ScrollView(this);
@@ -1803,16 +2764,24 @@ public class MainActivity extends Activity {
 
         ImageView clearBtn = UiKit.iconButton(this, R.drawable.ic_close, 16, 34,
                 ThemeManager.textMuted(this), new Runnable() {
-                    @Override
-                    public void run() {
+        @Override
+        public void run() {
                         input.setText("");
+                        input.setCursorVisible(true);
+                        input.requestFocus();
+                        try {
+                            android.view.inputmethod.InputMethodManager imm =
+                                    (android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                            if (imm != null) imm.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+                        } catch (Throwable ignored) {}
                         searchFeedPage = null;
                         cachedSearchItems.clear();
                         cachedSearchChannels.clear();
+                        cachedSearchPlaylists.clear();
                         searchFooter.setVisibility(View.GONE);
                         showRecentSearches(resultsBox, input, searchFooter);
-                    }
-                });
+            }
+        });
         field.addView(clearBtn);
 
         searchWrap.addView(field);
@@ -1832,7 +2801,7 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         sv.setOnScrollChangeListener(new View.OnScrollChangeListener() {
-            @Override
+        @Override
             public void onScrollChange(View v, int scrollX, int scrollY, int oldScrollX, int oldScrollY) {
                 scheduleViewportPrefetch(resultsBox);
                 if (searchLoadingMore || searchFeedPage == null) return;
@@ -1840,29 +2809,29 @@ public class MainActivity extends Activity {
                 int viewH = sv.getHeight();
                 if (contentH > 0 && (scrollY + viewH) >= (contentH - UiKit.dp(MainActivity.this, 600))) {
                     loadNextSearchPage(resultsBox, searchFooter);
-                }
+            }
             }
         });
 
         input.addTextChangedListener(new TextWatcher() {
-            @Override
+        @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
             }
 
-            @Override
+        @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
                 if (pendingSuggestRunnable != null) mainHandler.removeCallbacks(pendingSuggestRunnable);
                 final String q = s != null ? s.toString().trim() : "";
                 if (q.isEmpty()) {
-                    showRecentSearches(resultsBox, input, searchFooter);
-                    return;
-                }
+                        showRecentSearches(resultsBox, input, searchFooter);
+            return;
+            }
                 if (q.length() < 2) return;
                 pendingSuggestRunnable = new Runnable() {
-                    @Override
-                    public void run() {
+        @Override
+        public void run() {
                         YouTubeRepository.fetchSearchSuggestions(q, new YouTubeRepository.Callback<List<String>>() {
-                            @Override
+        @Override
                             public void onSuccess(List<String> list) {
                                 if (list.isEmpty()) return;
                                 resultsBox.removeAllViews();
@@ -1871,48 +2840,70 @@ public class MainActivity extends Activity {
                                     final String sug = list.get(i);
                                     resultsBox.addView(UiKit.sheetRow(MainActivity.this, R.drawable.ic_search,
                                             sug, null, null, false, new Runnable() {
-                                                @Override
-                                                public void run() {
+        @Override
+        public void run() {
                                                     input.setText(sug);
                                                     input.setSelection(sug.length());
                                                     runSearch(sug, resultsBox, searchFooter);
-                                                }
-                                            }));
-                                }
-                            }
+            }
+                }));
+            }
+            }
 
-                            @Override
-                            public void onError(String message) {
-                            }
-                        });
-                    }
-                };
+        @Override
+            public void onError(String message) {
+            }
+        });
+            }
+    };
                 mainHandler.postDelayed(pendingSuggestRunnable, 280);
             }
 
-            @Override
+        @Override
             public void afterTextChanged(Editable s) {
             }
         });
 
         input.setOnEditorActionListener(new TextView.OnEditorActionListener() {
-            @Override
+        @Override
             public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
                 if (actionId == EditorInfo.IME_ACTION_SEARCH
                         || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
                     String q = input.getText().toString().trim();
                     if (!q.isEmpty()) {
                         runSearch(q, resultsBox, searchFooter);
-                    }
-                    return true;
-                }
+            }
+                        return true;
+            }
                 return false;
             }
         });
 
-        showRecentSearches(resultsBox, input, searchFooter);
+        if (initialQuery != null && !initialQuery.trim().isEmpty()) {
+            final String qInit = initialQuery.trim();
+            input.setText(qInit);
+            input.setSelection(qInit.length());
+            if (pendingSuggestRunnable != null) mainHandler.removeCallbacks(pendingSuggestRunnable);
+            runSearch(qInit, resultsBox, searchFooter);
+        } else {
+            showRecentSearches(resultsBox, input, searchFooter);
+            input.setCursorVisible(true);
+            input.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (searchOverlayOpen && input.isAttachedToWindow()) {
+                        input.requestFocus();
+                        try {
+                            android.view.inputmethod.InputMethodManager imm =
+                                    (android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                            if (imm != null) imm.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+                        } catch (Throwable ignored) {}
+                    }
+                }
+            }, 120L);
+        }
         return page;
-    }
+            }
 
     private void showRecentSearches(final LinearLayout box, final EditText input,
                                     final LinearLayout searchFooter) {
@@ -1921,54 +2912,89 @@ public class MainActivity extends Activity {
         if (!recent.isEmpty()) {
             box.addView(UiKit.sectionHeader(this, "Recent searches"));
             for (final String q : recent) {
-                box.addView(UiKit.sheetRow(this, R.drawable.ic_history, q, null, null, false, new Runnable() {
-                    @Override
-                    public void run() {
-                        input.setText(q);
-                        runSearch(q, box, searchFooter);
-                    }
-                }));
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(UiKit.dp(this, 16), UiKit.dp(this, 10), UiKit.dp(this, 10), UiKit.dp(this, 10));
+
+                ImageView ic = UiKit.iconView(this, R.drawable.ic_history, 18, ThemeManager.textMuted(this));
+                LinearLayout.LayoutParams iclp = new LinearLayout.LayoutParams(
+                        UiKit.dp(this, 18), UiKit.dp(this, 18));
+                iclp.setMarginEnd(UiKit.dp(this, 14));
+                row.addView(ic, iclp);
+
+                TextView tv = UiKit.label(this, q, 14.5f, ThemeManager.textPrimary(this), UiKit.fontRegular(this));
+                tv.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                row.addView(tv);
+
+                ImageView del = UiKit.iconButton(this, R.drawable.ic_close, 15, 32,
+                ThemeManager.textMuted(this), new Runnable() {
+        @Override
+        public void run() {
+                                KaiTubeDb.get(MainActivity.this).deleteRecentSearch(q);
+                                showRecentSearches(box, input, searchFooter);
             }
-        }
+        });
+                row.addView(del);
+
+                            row.setOnClickListener(new View.OnClickListener() {
+        @Override
+            public void onClick(View v) {
+                        input.setText(q);
+                        input.setSelection(q.length());
+                        runSearch(q, box, searchFooter);
+            }
+        });
+                box.addView(row);
+            }
+            }
 
         box.addView(UiKit.sectionHeader(this, "Trending searches"));
         String[] suggestions = {
                 "Android Java ExoPlayer", "Lo-fi study beats", "India travel 4K",
                 "Space documentary", "Cricket highlights"
-        };
+    };
         for (final String s : suggestions) {
             box.addView(UiKit.sheetRow(this, R.drawable.ic_search, s, null, null, false, new Runnable() {
-                @Override
-                public void run() {
+        @Override
+        public void run() {
                     input.setText(s);
                     runSearch(s, box, searchFooter);
-                }
-            }));
-        }
-    }
+            }
+                }));
+            }
+            }
 
     private void runSearch(final String query, final LinearLayout box, final LinearLayout searchFooter) {
         if (pendingSuggestRunnable != null) {
             mainHandler.removeCallbacks(pendingSuggestRunnable);
             pendingSuggestRunnable = null;
-        }
+            }
         try {
+            if (activeSearchInput != null) {
+                activeSearchInput.setCursorVisible(false);
+                activeSearchInput.clearFocus();
+            }
+            if (activeSearchPage != null) {
+                activeSearchPage.requestFocus();
+            }
             android.view.inputmethod.InputMethodManager imm =
                     (android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-            View cf = getCurrentFocus();
+            View cf = activeSearchInput != null ? activeSearchInput : getCurrentFocus();
             if (imm != null && cf != null) imm.hideSoftInputFromWindow(cf.getWindowToken(), 0);
         } catch (Throwable ignored) {}
         final int gen = ++searchGeneration;
-        searchFeedPage = null;
+                        searchFeedPage = null;
         searchSeenIds.clear();
-        cachedSearchItems.clear();
-        cachedSearchChannels.clear();
+                        cachedSearchItems.clear();
+                        cachedSearchChannels.clear();
+                        cachedSearchPlaylists.clear();
         searchLoadingMore = true;
         searchFooter.setVisibility(View.GONE);
         if (!ThemeManager.isIncognito(this)) {
             KaiTubeDb.get(this).addRecentSearch(query);
             RecommendationEngine.recordSearchSignal(this, query);
-        }
+            }
 
         box.removeAllViews();
         LinearLayout loader = new LinearLayout(this);
@@ -1980,43 +3006,45 @@ public class MainActivity extends Activity {
         box.addView(loader);
 
         YouTubeRepository.searchPaged(query, new YouTubeRepository.Callback<KaiTubeModels.FeedPage>() {
-            @Override
+        @Override
             public void onSuccess(KaiTubeModels.FeedPage page) {
                 if (gen != searchGeneration) return;
                 searchLoadingMore = false;
                 searchFeedPage = page;
-                box.removeAllViews();
-                if (page.items.isEmpty() && page.channels.isEmpty()) {
+        box.removeAllViews();
+                if (page.items.isEmpty() && page.channels.isEmpty() && page.playlists.isEmpty()) {
                     box.addView(buildEmptyState("No results for \"" + query + "\"",
                             "Try different keywords.", null, null));
-                    return;
-                }
-                cachedSearchItems.clear();
-                cachedSearchChannels.clear();
+            return;
+            }
+                        cachedSearchItems.clear();
+                        cachedSearchChannels.clear();
+                        cachedSearchPlaylists.clear();
                 cachedSearchChannels.addAll(page.channels);
+                cachedSearchPlaylists.addAll(page.playlists);
                 for (KaiTubeModels.VideoItem item : page.items) {
                     if (searchSeenIds.add(item.id)) {
                         cachedSearchItems.add(item);
-                    }
-                }
+            }
+            }
                 renderFilteredSearchResults(box);
             }
 
-            @Override
+        @Override
             public void onError(String message) {
                 if (gen != searchGeneration) return;
                 searchLoadingMore = false;
-                box.removeAllViews();
+        box.removeAllViews();
                 box.addView(buildEmptyState("Search failed", message, null, null));
             }
         });
-    }
+            }
 
     private boolean hasMoreSearchPages(KaiTubeModels.FeedPage page) {
         if (page == null || page.exhausted) return false;
         return page.nextPage != null
                 || (page.topicSuggestions != null && page.topicSuggestionIndex < page.topicSuggestions.size());
-    }
+            }
 
     private void loadNextSearchPage(final LinearLayout box, final LinearLayout searchFooter) {
         if (searchLoadingMore || !hasMoreSearchPages(searchFeedPage)) return;
@@ -2025,7 +3053,7 @@ public class MainActivity extends Activity {
         if (searchFooter != null) searchFooter.setVisibility(View.VISIBLE);
 
         YouTubeRepository.fetchNextPage(searchFeedPage, searchSeenIds, new YouTubeRepository.Callback<KaiTubeModels.FeedPage>() {
-            @Override
+        @Override
             public void onSuccess(KaiTubeModels.FeedPage next) {
                 if (gen != searchGeneration) return;
                 searchLoadingMore = false;
@@ -2037,58 +3065,117 @@ public class MainActivity extends Activity {
                         cachedSearchItems.add(item);
                         if (matchesSearchFilter(item)) {
                             newlyAdded.add(item);
-                        }
-                    }
-                }
+            }
+            }
+            }
                 if ("Most viewed".equals(selectedSearchFilter)) {
-                    renderFilteredSearchResults(box);
-                } else {
+                renderFilteredSearchResults(box);
+        } else {
                     for (KaiTubeModels.VideoItem v : newlyAdded) {
                         box.addView(VideoCardBuilder.feedCard(MainActivity.this, v, videoActions));
-                    }
-                }
+            }
+            }
             }
 
-            @Override
+        @Override
             public void onError(String message) {
                 if (gen != searchGeneration) return;
                 searchLoadingMore = false;
                 if (searchFooter != null) searchFooter.setVisibility(View.GONE);
             }
         });
-    }
+            }
 
 
     private void rebuildSearchFilters(final LinearLayout sfRow) {
         sfRow.removeAllViews();
-        String[] filters = {"All", "Today", "This week", "10+ min", "Most viewed"};
+        String[] filters = {
+                "All", "Live", "Channels", "Playlists", "Recently uploaded",
+                "Watched", "Unwatched", "10+ min", "Most viewed"
+        };
         for (final String f : filters) {
             sfRow.addView(UiKit.chip(this, f, f.equals(selectedSearchFilter), new Runnable() {
-                @Override
-                public void run() {
+        @Override
+        public void run() {
                     selectedSearchFilter = f;
-                    rebuildSearchFilters(sfRow);
-                    if (activeSearchResultsBox != null && !cachedSearchItems.isEmpty()) {
+        rebuildSearchFilters(sfRow);
+                    if (activeSearchResultsBox != null
+                            && (!cachedSearchItems.isEmpty() || !cachedSearchChannels.isEmpty() || !cachedSearchPlaylists.isEmpty())) {
                         renderFilteredSearchResults(activeSearchResultsBox);
-                    }
-                }
-            }));
+            }
+            }
+                }));
+            }
+            }
+
+    private Set<String> loadWatchedVideoIds() {
+        Set<String> set = new HashSet<>();
+        for (KaiTubeModels.VideoItem h : KaiTubeDb.get(this).getHistory(500)) {
+            if (h.id != null && !h.id.isEmpty()) set.add(h.id);
         }
+        return set;
     }
 
     private boolean matchesSearchFilter(KaiTubeModels.VideoItem v) {
+        return matchesSearchFilter(v, null);
+    }
+
+    private boolean matchesSearchFilter(KaiTubeModels.VideoItem v, Set<String> watchedIds) {
         if (v == null) return false;
-        if ("Today".equals(selectedSearchFilter) && YouTubeRepository.estimateAgeMinutes(v.uploadDate) > 1440L) return false;
-        if ("This week".equals(selectedSearchFilter) && YouTubeRepository.estimateAgeMinutes(v.uploadDate) > 10080L) return false;
+        if ("Live".equals(selectedSearchFilter)) return v.isLive;
+        if ("Channels".equals(selectedSearchFilter) || "Playlists".equals(selectedSearchFilter)) return false;
         if ("10+ min".equals(selectedSearchFilter) && v.durationSec < 600L) return false;
+        if ("Watched".equals(selectedSearchFilter)) {
+            Set<String> w = watchedIds != null ? watchedIds : loadWatchedVideoIds();
+            return v.id != null && w.contains(v.id);
+        }
+        if ("Unwatched".equals(selectedSearchFilter)) {
+            Set<String> w = watchedIds != null ? watchedIds : loadWatchedVideoIds();
+            return v.id == null || !w.contains(v.id);
+        }
         return true;
     }
 
     private void renderFilteredSearchResults(LinearLayout box) {
         box.removeAllViews();
+
+        if ("Channels".equals(selectedSearchFilter)) {
+            if (cachedSearchChannels.isEmpty()) {
+                box.addView(buildEmptyState("No matching channels", "Try a channel name or switch to All.", null, null));
+                return;
+            }
+            for (final KaiTubeModels.ChannelData ch : cachedSearchChannels) {
+                box.addView(VideoCardBuilder.channelSearchCard(this, ch, new Runnable() {
+                    @Override
+                    public void run() {
+                        VideoCardBuilder.openChannel(MainActivity.this, ch.url, ch.name);
+                    }
+                }));
+            }
+            return;
+        }
+
+        if ("Playlists".equals(selectedSearchFilter)) {
+            if (cachedSearchPlaylists.isEmpty()) {
+                box.addView(buildEmptyState("No matching playlists", "Try another keyword or switch to All.", null, null));
+                return;
+            }
+            for (final KaiTubeModels.RemotePlaylistItem pl : cachedSearchPlaylists) {
+                box.addView(VideoCardBuilder.playlistSearchCard(this, pl, new Runnable() {
+                    @Override
+                    public void run() {
+                        VideoCardBuilder.openRemotePlaylist(MainActivity.this, pl.url, pl.name, pl.thumbnailUrl, pl.uploaderName, pl.uploaderAvatarUrl);
+                    }
+                }));
+            }
+            return;
+        }
+
+        Set<String> watchedIds = ("Watched".equals(selectedSearchFilter) || "Unwatched".equals(selectedSearchFilter))
+                ? loadWatchedVideoIds() : null;
         List<KaiTubeModels.VideoItem> list = new ArrayList<>();
         for (KaiTubeModels.VideoItem v : cachedSearchItems) {
-            if (matchesSearchFilter(v)) {
+            if (matchesSearchFilter(v, watchedIds)) {
                 list.add(v);
             }
         }
@@ -2099,9 +3186,31 @@ public class MainActivity extends Activity {
                     return Long.compare(b.viewCount, a.viewCount);
                 }
             });
+        } else if ("Recently uploaded".equals(selectedSearchFilter)) {
+            Collections.sort(list, new Comparator<KaiTubeModels.VideoItem>() {
+                @Override
+                public int compare(KaiTubeModels.VideoItem a, KaiTubeModels.VideoItem b) {
+                    return Long.compare(
+                            YouTubeRepository.estimateAgeMinutes(a.uploadDate),
+                            YouTubeRepository.estimateAgeMinutes(b.uploadDate));
+                }
+            });
         }
-        if ("All".equals(selectedSearchFilter) && !cachedSearchChannels.isEmpty()) {
+
+        if ("All".equals(selectedSearchFilter)) {
+            if (!cachedSearchPlaylists.isEmpty()) {
+                final KaiTubeModels.RemotePlaylistItem topPl = cachedSearchPlaylists.get(0);
+                box.addView(VideoCardBuilder.playlistSearchCard(this, topPl, new Runnable() {
+                    @Override
+                    public void run() {
+                        VideoCardBuilder.openRemotePlaylist(MainActivity.this, topPl.url, topPl.name,
+                                topPl.thumbnailUrl, topPl.uploaderName, topPl.uploaderAvatarUrl);
+                    }
+                }));
+            }
+            int chShown = 0;
             for (final KaiTubeModels.ChannelData ch : cachedSearchChannels) {
+                if (chShown++ >= 1) break;
                 box.addView(VideoCardBuilder.channelSearchCard(this, ch, new Runnable() {
                     @Override
                     public void run() {
@@ -2109,28 +3218,40 @@ public class MainActivity extends Activity {
                     }
                 }));
             }
+            if (cachedSearchPlaylists.size() > 1) {
+                final KaiTubeModels.RemotePlaylistItem pl2 = cachedSearchPlaylists.get(1);
+                box.addView(VideoCardBuilder.playlistSearchCard(this, pl2, new Runnable() {
+                    @Override
+                    public void run() {
+                        VideoCardBuilder.openRemotePlaylist(MainActivity.this, pl2.url, pl2.name,
+                                pl2.thumbnailUrl, pl2.uploaderName, pl2.uploaderAvatarUrl);
+                    }
+                }));
+            }
         }
-        if (list.isEmpty() && (!"All".equals(selectedSearchFilter) || cachedSearchChannels.isEmpty())) {
+
+        if (list.isEmpty() && (!"All".equals(selectedSearchFilter)
+                || (cachedSearchChannels.isEmpty() && cachedSearchPlaylists.isEmpty()))) {
             box.addView(buildEmptyState("No matching results", "Switch filter back to All.", null, null));
             return;
         }
         for (KaiTubeModels.VideoItem v : list) {
             box.addView(VideoCardBuilder.feedCard(this, v, videoActions));
-        }
+            }
         YouTubeRepository.prefetchViewport(list);
         if (hasMoreSearchPages(searchFeedPage) && !searchLoadingMore) {
             box.post(new Runnable() {
-                @Override
-                public void run() {
+        @Override
+        public void run() {
                     View p1 = (View) box.getParent();
                     View p2 = p1 != null ? (View) p1.getParent() : null;
                     if (p1 != null && p2 != null && p2.getHeight() > 0 && p1.getHeight() <= p2.getHeight()) {
                         loadNextSearchPage(box, activeSearchFooter);
-                    }
-                }
-            });
-        }
-    }
+            }
+            }
+        });
+            }
+            }
 
     // ==================== TAB 4: LIBRARY ====================
 
@@ -2146,7 +3267,7 @@ public class MainActivity extends Activity {
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(UiKit.dp(this, 16), topInsetPx + UiKit.dp(this, 10),
                 UiKit.dp(this, 10), UiKit.dp(this, 14));
-        currentHeaderView = header;
+                currentHeaderView = header;
 
         TextView title = UiKit.label(this, "Library", 20f,
                 ThemeManager.textPrimary(this), UiKit.fontBold(this));
@@ -2156,11 +3277,10 @@ public class MainActivity extends Activity {
 
         header.addView(UiKit.iconButton(this, R.drawable.ic_settings, 20, 40,
                 ThemeManager.textPrimary(this), new Runnable() {
-                    @Override
-                    public void run() {
-                        startActivity(new Intent(MainActivity.this, SettingsActivity.class));
-                        AnimKit.transitionPush(MainActivity.this);
-                    }
+        @Override
+        public void run() {
+                        openSettings(MainActivity.this);
+            }
                 }));
         body.addView(header);
 
@@ -2173,19 +3293,17 @@ public class MainActivity extends Activity {
 
         body.addView(libraryNavRow(R.drawable.ic_history, "Watch history",
                 hist.size() + " videos", new Runnable() {
-                    @Override
-                    public void run() {
-                        startActivity(new Intent(MainActivity.this, HistoryActivity.class));
-                        AnimKit.transitionPush(MainActivity.this);
-                    }
+        @Override
+        public void run() {
+                        openHistory(MainActivity.this);
+            }
                 }));
         body.addView(libraryNavRow(R.drawable.ic_download, "Downloads",
                 dls.size() + " saved offline", new Runnable() {
-                    @Override
-                    public void run() {
-                        startActivity(new Intent(MainActivity.this, DownloadsActivity.class));
-                        AnimKit.transitionPush(MainActivity.this);
-                    }
+        @Override
+        public void run() {
+                        openDownloads(MainActivity.this);
+            }
                 }));
 
         // Playlists section header + New playlist pill
@@ -2201,40 +3319,30 @@ public class MainActivity extends Activity {
         plHead.addView(plLabel);
 
         plHead.addView(UiKit.actionPill(this, R.drawable.ic_plus, "New", false, new Runnable() {
-            @Override
-            public void run() {
+        @Override
+        public void run() {
                 showCreatePlaylistSheet();
             }
-        }));
+                }));
         body.addView(plHead);
 
         for (final KaiTubeModels.PlaylistData pl : pls) {
-            body.addView(libraryNavRow(R.drawable.ic_bookmark, pl.name,
-                    pl.videoCount + " videos", new Runnable() {
-                        @Override
-                        public void run() {
-                            Intent i = new Intent(MainActivity.this, PlaylistActivity.class);
-                            i.putExtra(PlaylistActivity.EXTRA_PLAYLIST_ID, pl.id);
-                            i.putExtra(PlaylistActivity.EXTRA_PLAYLIST_NAME, pl.name);
-                            startActivity(i);
-                            AnimKit.transitionPush(MainActivity.this);
-                        }
-                    }));
+            body.addView(libraryPlaylistCard(pl));
         }
 
         sv.addView(body);
         return sv;
-    }
+            }
 
     private LinearLayout libraryNavRow(int iconRes, String title, String subtitle, final Runnable onClick) {
-        LinearLayout card = new LinearLayout(this);
+            LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setBackground(UiKit.roundedRect(ThemeManager.surfaceColor(this), UiKit.dp(this, 14),
                 1, ThemeManager.lineColor(this)));
         card.setPadding(UiKit.dp(this, 14), UiKit.dp(this, 13), UiKit.dp(this, 12), UiKit.dp(this, 13));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         clp.setMargins(UiKit.dp(this, 14), 0, UiKit.dp(this, 14), UiKit.dp(this, 8));
         card.setLayoutParams(clp);
 
@@ -2249,7 +3357,7 @@ public class MainActivity extends Activity {
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         tlp.setMarginStart(UiKit.dp(this, 13));
         col.setLayoutParams(tlp);
         col.addView(UiKit.label(this, title, 14.5f, ThemeManager.textPrimary(this), UiKit.fontSemiBold(this)));
@@ -2260,73 +3368,313 @@ public class MainActivity extends Activity {
 
         card.addView(UiKit.iconView(this, R.drawable.ic_chevron_right, 18, ThemeManager.textMuted(this)));
         card.setOnClickListener(new View.OnClickListener() {
-            @Override
+        @Override
             public void onClick(View v) {
                 onClick.run();
             }
         });
         return card;
+            }
+
+    private LinearLayout libraryPlaylistCard(final KaiTubeModels.PlaylistData pl) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setBackground(UiKit.roundedRect(ThemeManager.surfaceColor(this), UiKit.dp(this, 14),
+                1, ThemeManager.lineColor(this)));
+        card.setPadding(UiKit.dp(this, 10), UiKit.dp(this, 10), UiKit.dp(this, 6), UiKit.dp(this, 10));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        clp.setMargins(UiKit.dp(this, 14), 0, UiKit.dp(this, 14), UiKit.dp(this, 9));
+        card.setLayoutParams(clp);
+
+        // Small 16:9 rounded thumbnail card (96dp x 56dp) with video count badge
+        final int thumbW = UiKit.dp(this, 96);
+        final int thumbH = UiKit.dp(this, 56);
+        final int thumbRad = UiKit.dp(this, 9);
+        FrameLayout thumbWrap = new FrameLayout(this);
+        thumbWrap.setBackgroundColor(ThemeManager.surface2Color(this));
+        thumbWrap.setClipToOutline(true);
+        thumbWrap.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), thumbRad);
+            }
+        });
+        thumbWrap.setLayoutParams(new LinearLayout.LayoutParams(thumbW, thumbH));
+
+        if (pl.coverUrl != null && !pl.coverUrl.isEmpty()) {
+            ImageView iv = new ImageView(this);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            thumbWrap.addView(iv, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+            ImageLoader.load(iv, pl.coverUrl);
+        } else {
+            ImageView ph = UiKit.iconView(this, R.drawable.ic_bookmark_filled, 22, ThemeManager.textMuted(this));
+            FrameLayout.LayoutParams phLp = new FrameLayout.LayoutParams(UiKit.dp(this, 22), UiKit.dp(this, 22));
+            phLp.gravity = Gravity.CENTER;
+            thumbWrap.addView(ph, phLp);
+        }
+
+        LinearLayout countPill = new LinearLayout(this);
+        countPill.setOrientation(LinearLayout.HORIZONTAL);
+        countPill.setGravity(Gravity.CENTER_VERTICAL);
+        countPill.setBackground(UiKit.roundedRect(0xCC0A0A0E, UiKit.dp(this, 5), 0, 0));
+        countPill.setPadding(UiKit.dp(this, 5), UiKit.dp(this, 2), UiKit.dp(this, 5), UiKit.dp(this, 2));
+        ImageView qIc = UiKit.iconView(this, R.drawable.ic_queue, 10, 0xFFFFFFFF);
+        LinearLayout.LayoutParams qLp = new LinearLayout.LayoutParams(UiKit.dp(this, 10), UiKit.dp(this, 10));
+        qLp.setMarginEnd(UiKit.dp(this, 3));
+        countPill.addView(qIc, qLp);
+        countPill.addView(UiKit.label(this, String.valueOf(pl.videoCount), 9.5f, 0xFFFFFFFF, UiKit.fontSemiBold(this)));
+        FrameLayout.LayoutParams cpLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+        cpLp.gravity = Gravity.BOTTOM | Gravity.END;
+        cpLp.setMargins(0, 0, UiKit.dp(this, 4), UiKit.dp(this, 4));
+        thumbWrap.addView(countPill, cpLp);
+        card.addView(thumbWrap);
+
+        // Title + subtitle
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        tlp.setMarginStart(UiKit.dp(this, 12));
+        tlp.setMarginEnd(UiKit.dp(this, 4));
+        col.setLayoutParams(tlp);
+
+        TextView titleTv = UiKit.label(this, pl.name, 14f,
+                ThemeManager.textPrimary(this), UiKit.fontSemiBold(this));
+        titleTv.setMaxLines(2);
+        titleTv.setEllipsize(TextUtils.TruncateAt.END);
+        col.addView(titleTv);
+
+        String subTxt = pl.videoCount + (pl.videoCount == 1 ? " video" : " videos");
+        TextView subTv = UiKit.label(this, subTxt, 12f,
+                ThemeManager.textMuted(this), UiKit.fontRegular(this));
+        subTv.setPadding(0, UiKit.dp(this, 3), 0, 0);
+        col.addView(subTv);
+        card.addView(col);
+
+        // 3-dot options button (Open / Remove playlist)
+        ImageView moreBtn = UiKit.iconButton(this, R.drawable.ic_more, 17, 36,
+                ThemeManager.textMuted(this), new Runnable() {
+                    @Override
+                    public void run() {
+                        showLibraryPlaylistMenu(pl);
+                    }
+                });
+        card.addView(moreBtn);
+
+        card.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Intent i = new Intent(MainActivity.this, PlaylistActivity.class);
+                i.putExtra(PlaylistActivity.EXTRA_PLAYLIST_ID, pl.id);
+                i.putExtra(PlaylistActivity.EXTRA_PLAYLIST_NAME, pl.name);
+                if (pl.coverUrl != null && !pl.coverUrl.isEmpty()) {
+                    i.putExtra(PlaylistActivity.EXTRA_THUMB, pl.coverUrl);
+                }
+                openPlaylist(MainActivity.this, i);
+            }
+        });
+        AnimKit.applyPressScale(card);
+        return card;
+    }
+
+    private void showLibraryPlaylistMenu(final KaiTubeModels.PlaylistData pl) {
+        String subTxt = pl.videoCount + (pl.videoCount == 1 ? " video" : " videos");
+        UiKit.showBottomSheet(this, pl.name, subTxt, new UiKit.SheetContentBuilder() {
+            @Override
+            public void build(LinearLayout content, final Dialog dialog) {
+                content.addView(UiKit.sheetRow(MainActivity.this, R.drawable.ic_play, "Open playlist", null, null, false, new Runnable() {
+                    @Override
+                    public void run() {
+                        dialog.dismiss();
+                        Intent i = new Intent(MainActivity.this, PlaylistActivity.class);
+                        i.putExtra(PlaylistActivity.EXTRA_PLAYLIST_ID, pl.id);
+                        i.putExtra(PlaylistActivity.EXTRA_PLAYLIST_NAME, pl.name);
+                        if (pl.coverUrl != null && !pl.coverUrl.isEmpty()) {
+                            i.putExtra(PlaylistActivity.EXTRA_THUMB, pl.coverUrl);
+                        }
+                        openPlaylist(MainActivity.this, i);
+                    }
+                }));
+                content.addView(UiKit.sheetRow(MainActivity.this, R.drawable.ic_trash, "Remove playlist", null, null, true, new Runnable() {
+                    @Override
+                    public void run() {
+                        dialog.dismiss();
+                        KaiTubeDb.get(MainActivity.this).deletePlaylist(pl.id);
+                        Toast.makeText(MainActivity.this, "Removed \"" + pl.name + "\"", Toast.LENGTH_SHORT).show();
+                        selectTab(TAB_LIBRARY);
+                    }
+                }));
+            }
+        });
     }
 
     // ==================== CUSTOM KAITUBE GLASS BOTTOM SHEETS (ZERO AlertDialog!) ====================
 
     private void showVideoMenu(final KaiTubeModels.VideoItem item) {
-        UiKit.showBottomSheet(this, item.title, item.channelName, new UiKit.SheetContentBuilder() {
+        DownloadPickerHelper.showVideoActionMenu(this, item, new Runnable() {
             @Override
-            public void build(LinearLayout body, final Dialog dialog) {
-                body.addView(UiKit.sheetRow(MainActivity.this, R.drawable.ic_queue,
-                        "Play next in queue", null, null, false, new Runnable() {
-                            @Override
-                            public void run() {
-                                PlayerEngine.get(MainActivity.this).enqueue(item);
-                                Toast.makeText(MainActivity.this, "Added to Up Next", Toast.LENGTH_SHORT).show();
-                                dialog.dismiss();
-                            }
-                        }));
-                body.addView(UiKit.sheetRow(MainActivity.this, R.drawable.ic_bookmark,
-                        "Save to Watch Later", null, null, false, new Runnable() {
-                            @Override
-                            public void run() {
-                                KaiTubeDb db = KaiTubeDb.get(MainActivity.this);
-                                List<KaiTubeModels.PlaylistData> pls = db.getPlaylists();
-                                long wlId = pls.isEmpty() ? db.createPlaylist("Watch Later") : pls.get(0).id;
-                                db.addToPlaylist(wlId, item);
-                                Toast.makeText(MainActivity.this, "Saved to Watch Later", Toast.LENGTH_SHORT).show();
-                                dialog.dismiss();
-                            }
-                        }));
-                body.addView(UiKit.sheetRow(MainActivity.this, R.drawable.ic_subs,
-                        "Go to channel", item.channelName, null, false, new Runnable() {
-                            @Override
-                            public void run() {
-                                dialog.dismiss();
-                                VideoCardBuilder.openChannel(MainActivity.this, item.channelUrl, item.channelName);
-                            }
-                        }));
-                body.addView(UiKit.sheetRow(MainActivity.this, R.drawable.ic_share,
-                        "Share video link", null, null, false, new Runnable() {
-                            @Override
-                            public void run() {
-                                dialog.dismiss();
-                                Intent share = new Intent(Intent.ACTION_SEND);
-                                share.setType("text/plain");
-                                share.putExtra(Intent.EXTRA_TEXT, item.title + "\n" + item.url);
-                                startActivity(Intent.createChooser(share, "Share video"));
-                            }
-                        }));
+            public void run() {
+                pruneExcludedFromHomeUi();
             }
         });
     }
 
+    private void pruneExcludedFromHomeUi() {
+        List<KaiTubeModels.VideoItem> curList = sessionHomeItems.get(selectedChip);
+        if (curList != null) {
+            FeedBrainStore.filterExclusions(this, curList);
+            YouTubeRepository.saveHomeFeedCache(this, selectedChip, curList);
+        }
+        if (activeHomeFeedContainer == null) return;
+        for (int i = activeHomeFeedContainer.getChildCount() - 1; i >= 0; i--) {
+            final View child = activeHomeFeedContainer.getChildAt(i);
+            Object tag = child.getTag();
+            if (tag instanceof KaiTubeModels.VideoItem
+                    && FeedBrainStore.isHidden(this, (KaiTubeModels.VideoItem) tag)) {
+                child.animate().alpha(0f).scaleY(0.88f).setDuration(180L).withEndAction(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (activeHomeFeedContainer != null && child.getParent() == activeHomeFeedContainer) {
+                            activeHomeFeedContainer.removeView(child);
+                        }
+                    }
+                }).start();
+            }
+        }
+    }
+
+    private void refreshContinueWatchingRail(boolean forceRebuild) {
+        if (activeContinueRailWrap == null) return;
+
+        List<KaiTubeModels.VideoItem> history = KaiTubeDb.get(this).getHistory(40);
+        List<KaiTubeModels.VideoItem> unfinished = new ArrayList<>();
+        StringBuilder sigSb = new StringBuilder();
+        for (KaiTubeModels.VideoItem v : history) {
+            if (v == null || v.isLive || v.durationSec < 30L) continue;
+            if (v.resumePosMs < 15000L) continue;
+            float frac = (float) v.resumePosMs / (float) (v.durationSec * 1000L);
+            if (frac >= 0.92f) continue;
+            unfinished.add(v);
+            sigSb.append(v.id).append(':').append(v.resumePosMs / 1000L).append('|');
+            if (unfinished.size() >= 12) break;
+            }
+        String newSig = sigSb.toString();
+        if (!forceRebuild && newSig.equals(lastContinueWatchingSig) && activeContinueRailWrap.getChildCount() > 0) {
+            return;
+            }
+        lastContinueWatchingSig = newSig;
+        activeContinueRailWrap.removeAllViews();
+
+        if (unfinished.isEmpty()) {
+            activeContinueRailWrap.setVisibility(View.GONE);
+            return;
+            }
+        activeContinueRailWrap.setVisibility(View.VISIBLE);
+
+        // Section Header: Continue watching + See all
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(UiKit.dp(this, 14), UiKit.dp(this, 4), UiKit.dp(this, 14), UiKit.dp(this, 8));
+
+        TextView title = UiKit.label(this, "Continue watching", 15f,
+                ThemeManager.textPrimary(this), UiKit.fontBold(this));
+        header.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView seeAll = UiKit.label(this, "History", 12.5f,
+                    ThemeManager.accent(this), UiKit.fontSemiBold(this));
+        seeAll.setPadding(UiKit.dp(this, 8), UiKit.dp(this, 4), UiKit.dp(this, 2), UiKit.dp(this, 4));
+        seeAll.setOnClickListener(new View.OnClickListener() {
+        @Override
+            public void onClick(View v) {
+                        openHistory(MainActivity.this);
+            }
+        });
+        header.addView(seeAll);
+        activeContinueRailWrap.addView(header);
+
+        HorizontalScrollView hsv = new HorizontalScrollView(this) {
+            private float downX, downY;
+        @Override
+            public boolean onInterceptTouchEvent(MotionEvent ev) {
+                int a = ev.getActionMasked();
+                if (a == MotionEvent.ACTION_DOWN) {
+                    downX = ev.getRawX();
+                    downY = ev.getRawY();
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                } else if (a == MotionEvent.ACTION_MOVE) {
+                    float dx = Math.abs(ev.getRawX() - downX);
+                    float dy = Math.abs(ev.getRawY() - downY);
+                    if (dy > dx * 1.4f && dy > UiKit.dp(getContext(), 14)) {
+                        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                    } else if (dx > UiKit.dp(getContext(), 6)) {
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+            }
+                } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+            }
+                return super.onInterceptTouchEvent(ev);
+            }
+    };
+        hsv.setHorizontalScrollBarEnabled(false);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(UiKit.dp(this, 14), 0, UiKit.dp(this, 14), UiKit.dp(this, 14));
+
+        for (final KaiTubeModels.VideoItem item : unfinished) {
+            row.addView(VideoCardBuilder.continueWatchingCard(this, item,
+                    new Runnable() {
+        @Override
+        public void run() {
+            VideoCardBuilder.openPlayer(MainActivity.this, item);
+            }
+                    },
+                    new Runnable() {
+        @Override
+        public void run() {
+                            UiKit.showBottomSheet(MainActivity.this, item.title, "Continue watching",
+                                    new UiKit.SheetContentBuilder() {
+        @Override
+                                        public void build(LinearLayout b, final Dialog d) {
+                                            b.addView(UiKit.sheetRow(MainActivity.this, R.drawable.ic_download,
+                                                    "Download", "Choose video quality or audio", null, false, new Runnable() {
+        @Override
+        public void run() {
+                                                            d.dismiss();
+                                                            DownloadPickerHelper.showQuickDownloadSheet(MainActivity.this, item);
+            }
+                }));
+                                            b.addView(UiKit.sheetRow(MainActivity.this, R.drawable.ic_trash,
+                                                    "Remove from Continue watching", "Clears this video from history", null, false, new Runnable() {
+        @Override
+        public void run() {
+                                                            KaiTubeDb.get(MainActivity.this).deleteHistoryItem(item.id);
+                                                            d.dismiss();
+        refreshContinueWatchingRail(true);
+            }
+                }));
+            }
+        });
+            }
+                }));
+            }
+        hsv.addView(row);
+        activeContinueRailWrap.addView(hsv);
+        activeContinueRailWrap.addView(UiKit.divider(this));
+            }
+
     private void showCreatePlaylistSheet() {
         UiKit.showInputSheet(this, "New playlist", "Enter playlist name", "Create", new UiKit.OnTextSubmit() {
-            @Override
+        @Override
             public void onSubmit(String text) {
                 KaiTubeDb.get(MainActivity.this).createPlaylist(text);
                 selectTab(TAB_LIBRARY);
             }
         });
-    }
+            }
 
     // ==================== EMPTY & OFFLINE STATES ====================
 
@@ -2334,13 +3682,12 @@ public class MainActivity extends Activity {
         return buildEmptyState("You are offline",
                 "Check your internet connection or watch your saved offline videos.",
                 "Open Downloads", new Runnable() {
-                    @Override
-                    public void run() {
-                        startActivity(new Intent(MainActivity.this, DownloadsActivity.class));
-                        AnimKit.transitionPush(MainActivity.this);
-                    }
-                });
-    }
+        @Override
+        public void run() {
+                        openDownloads(MainActivity.this);
+            }
+        });
+            }
 
     private LinearLayout buildEmptyState(String title, String subtitle, String btnText, final Runnable action) {
         LinearLayout box = new LinearLayout(this);
@@ -2357,23 +3704,23 @@ public class MainActivity extends Activity {
             s.setGravity(Gravity.CENTER);
             s.setPadding(0, UiKit.dp(this, 8), 0, UiKit.dp(this, 20));
             box.addView(s);
-        }
+            }
 
         if (btnText != null && action != null) {
-            TextView btn = UiKit.label(this, btnText, 13.5f, 0xFFFFFFFF, UiKit.fontBold(this));
+            TextView btn = UiKit.label(this, btnText, 13.5f, ThemeManager.onAccentColor(this), UiKit.fontBold(this));
             btn.setGravity(Gravity.CENTER);
             btn.setBackground(UiKit.roundedRect(ThemeManager.accent(this), UiKit.dp(this, 12), 0, 0));
             btn.setPadding(UiKit.dp(this, 24), UiKit.dp(this, 12), UiKit.dp(this, 24), UiKit.dp(this, 12));
             btn.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
+        @Override
+            public void onClick(View v) {
                     action.run();
-                }
-            });
+            }
+        });
             box.addView(btn);
-        }
+            }
         return box;
-    }
+            }
 
     private boolean isOnline() {
         ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
@@ -2382,5 +3729,5 @@ public class MainActivity extends Activity {
         if (net == null) return false;
         NetworkCapabilities caps = cm.getNetworkCapabilities(net);
         return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
-    }
-}
+            }
+            }

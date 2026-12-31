@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_splash_vector_ocean">
+    <target
+        android:name="splash_back_play"
+        android:animation="@animator/splash_back_play_anim" />
+    <target
+        android:name="splash_front_play"
+        android:animation="@animator/splash_front_play_anim" />
+    <target
+        android:name="splash_seek_fill"
+        android:animation="@animator/splash_seek_fill_anim" />
+    <target
+        android:name="splash_seek_thumb"
+        android:animation="@animator/splash_seek_thumb_anim" />
+</animated-vector>

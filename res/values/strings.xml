@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">KaiTube</string>
     <string name="splash_tagline">Everything you watch. Nothing you don\'t.</string>
-    <string name="splash_version">v1.0 · no account required</string>
+    <string name="splash_version">v8.34.5</string>
     <string name="welcome_eyebrow">A YOUTUBE CLIENT, STRIPPED BACK</string>
     <string name="welcome_title">Watch everything.\nCarry nothing.</string>
     <string name="welcome_lede">A full YouTube experience — feed, channels, playlists, comments, downloads and a player with every control — built for people who just want the video.</string>

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg_ink</item>
+        <item name="android:colorBackground">@color/bg_ink</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@color/bg_ink</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:colorAccent">@color/accent_red</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:fontFamily">@font/inter_regular</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_bg</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_kaitube_splash_red</item>
+        <item name="android:windowSplashScreenAnimationDuration">900</item>
+    </style>
+
+    <style name="AppTheme.SplashRed" parent="AppTheme">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_kaitube_splash_red</item>
+    </style>
+
+    <style name="AppTheme.SplashOcean" parent="AppTheme">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_kaitube_splash_ocean</item>
+    </style>
+
+    <style name="AppTheme.SplashEmerald" parent="AppTheme">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_kaitube_splash_emerald</item>
+    </style>
+
+    <style name="AppTheme.SplashRoyal" parent="AppTheme">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_kaitube_splash_royal</item>
+    </style>
+
+    <style name="AppTheme.SplashAmber" parent="AppTheme">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_kaitube_splash_amber</item>
+    </style>
+
+    <style name="AppTheme.SplashCyan" parent="AppTheme">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_kaitube_splash_cyan</item>
+    </style>
+
+    <style name="AppTheme.SplashRose" parent="AppTheme">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_kaitube_splash_rose</item>
+    </style>
+
+    <style name="AppTheme.SplashIncognito" parent="AppTheme">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_kaitube_splash_incognito</item>
+    </style>
+
+    <style name="AppTheme.SplashAdaptive" parent="AppTheme">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_kaitube_splash_adaptive</item>
+    </style>
+</resources>

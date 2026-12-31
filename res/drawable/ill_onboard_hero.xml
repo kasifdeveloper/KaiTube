@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="240dp"
+    android:height="150dp"
+    android:viewportWidth="240"
+    android:viewportHeight="150">
+    <!-- Subtle ambient frame -->
+    <path
+        android:fillColor="#18FF2B3D"
+        android:pathData="M24,22h192c11,0 20,9 20,20v66c0,11 -9,20 -20,20H24c-11,0 -20,-9 -20,-20V42C4,31 13,22 24,22z" />
+    <!-- Main Cinema Player Card -->
+    <path
+        android:fillColor="#18181F"
+        android:strokeColor="#2EFFFFFF"
+        android:strokeWidth="1.2"
+        android:pathData="M34,28h172c8.8,0 16,7.2 16,16v62c0,8.8 -7.2,16 -16,16H34c-8.8,0 -16,-7.2 -16,-16V44C18,35.2 25.2,28 34,28z" />
+    <!-- Video canvas inner matte -->
+    <path
+        android:fillColor="#24242E"
+        android:pathData="M28,40h184c4.4,0 8,3.6 8,8v44c0,4.4 -3.6,8 -8,8H28c-4.4,0 -8,-3.6 -8,-8V48C20,43.6 23.6,40 28,40z" />
+    <!-- Decorative wave silhouette inside screen -->
+    <path
+        android:fillColor="#26FF2B3D"
+        android:pathData="M20,86 C55,68 90,94 132,74 C168,58 196,76 220,66 L220,92 C220,96.4 216.4,100 212,100 L28,100 C23.6,100 20,96.4 20,92 Z" />
+    <!-- Center Play Crest -->
+    <path
+        android:fillColor="#FF2B3D"
+        android:pathData="M120,52a18,18 0 1,0 0,36a18,18 0 1,0 0,-36z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M115.5,62.5 L128.5,70 L115.5,77.5 Z" />
+    <!-- 4K UHD Pill Top-Right -->
+    <path
+        android:fillColor="#FF2B3D"
+        android:pathData="M174,46h32c3.3,0 6,2.7 6,6v6c0,3.3 -2.7,6 -6,6h-32c-3.3,0 -6,-2.7 -6,-6v-6C168,48.7 170.7,46 174,46z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M177,58v-6h1.6v2.6h2.2v-2.6h1.6v6h-1.6v-2h-2.2v2H177z M185,58v-6h1.6v2.4l2.4,-2.4h2l-2.6,2.7l2.8,3.3h-2l-2.1,-2.5l-0.5,0.5v2H185z" />
+    <!-- Scrubber Track & Progress -->
+    <path
+        android:fillColor="#3AFFFFFF"
+        android:pathData="M34,110h172c1.7,0 3,1.3 3,3v0c0,1.7 -1.3,3 -3,3H34c-1.7,0 -3,-1.3 -3,-3v0C31,111.3 32.3,110 34,110z" />
+    <path
+        android:fillColor="#FF2B3D"
+        android:pathData="M34,110h104c1.7,0 3,1.3 3,3v0c0,1.7 -1.3,3 -3,3H34c-1.7,0 -3,-1.3 -3,-3v0C31,111.3 32.3,110 34,110z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M138,107.5a5.5,5.5 0 1,0 0,11a5.5,5.5 0 1,0 0,-11z" />
+    <!-- Floating Privacy Shield Badge Bottom-Left -->
+    <path
+        android:fillColor="#1E293B"
+        android:strokeColor="#66FFFFFF"
+        android:strokeWidth="1.2"
+        android:pathData="M42,102 L58,108 L58,120 C58,128 50,134 42,137 C34,134 26,128 26,120 L26,108 Z" />
+    <path
+        android:strokeColor="#22C55E"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M36,119 L40.5,123.5 L49,114.5" />
+</vector>

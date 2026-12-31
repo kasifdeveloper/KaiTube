@@ -12,4 +12,18 @@
         <item name="android:windowNoTitle">true</item>
         <item name="android:fontFamily">@font/inter_regular</item>
     </style>
+    <style name="AppTheme.SplashRed" parent="AppTheme" />
+    <style name="AppTheme.SplashOcean" parent="AppTheme" />
+    <style name="AppTheme.SplashEmerald" parent="AppTheme" />
+    <style name="AppTheme.SplashRoyal" parent="AppTheme" />
+    <style name="AppTheme.SplashAmber" parent="AppTheme" />
+    <style name="AppTheme.SplashCyan" parent="AppTheme" />
+    <style name="AppTheme.SplashRose" parent="AppTheme" />
+    <style name="AppTheme.SplashIncognito" parent="AppTheme" />
+    <style name="AppTheme.SplashAdaptive" parent="AppTheme" />
+    <style name="AppTheme.MusicPlayerTranslucent" parent="AppTheme">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+    </style>
 </resources>

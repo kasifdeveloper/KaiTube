@@ -27,16 +27,13 @@ public final class AnimKit {
         if (view == null) return;
         view.animate().cancel();
         view.setAlpha(0f);
-        view.setTranslationY(UiKit.dp(view.getContext(), 12));
-        view.setScaleX(0.985f);
-        view.setScaleY(0.985f);
+        view.setTranslationY(UiKit.dp(view.getContext(), 8));
         view.animate()
                 .alpha(1f)
                 .translationY(0f)
-                .scaleX(1f)
-                .scaleY(1f)
-                .setDuration(210)
+                .setDuration(150)
                 .setInterpolator(FLAGSHIP_DECEL)
+                .withLayer()
                 .start();
     }
 
@@ -50,36 +47,33 @@ public final class AnimKit {
                     .scaleY(1f)
                     .setDuration(240)
                     .setInterpolator(SPRING_POP)
-                    .start();
-        }
+                .start();
+    }
         if (dot != null) {
             dot.animate().cancel();
             dot.setScaleX(0.15f);
             dot.setAlpha(0f);
             dot.animate()
                     .scaleX(1f)
-                    .alpha(1f)
+                .alpha(1f)
                     .setDuration(210)
-                    .setInterpolator(FLAGSHIP_DECEL)
-                    .start();
-        }
+                .setInterpolator(FLAGSHIP_DECEL)
+                .start();
+    }
     }
 
     public static void animateCardEntrance(View card, int index) {
-        if (card == null || index > 5) return;
+        if (card == null || index > 4) return;
         card.animate().cancel();
         card.setAlpha(0f);
-        card.setTranslationY(UiKit.dp(card.getContext(), 16));
-        card.setScaleX(0.98f);
-        card.setScaleY(0.98f);
+        card.setTranslationY(UiKit.dp(card.getContext(), 10));
         card.animate()
                 .alpha(1f)
                 .translationY(0f)
-                .scaleX(1f)
-                .scaleY(1f)
-                .setStartDelay(index * 24L)
-                .setDuration(230)
+                .setStartDelay(index * 16L)
+                .setDuration(170)
                 .setInterpolator(FLAGSHIP_DECEL)
+                .withLayer()
                 .start();
     }
 
@@ -87,60 +81,62 @@ public final class AnimKit {
         if (backdrop != null) {
             backdrop.setAlpha(0f);
             backdrop.animate()
-                    .alpha(1f)
-                    .setDuration(200)
-                    .setInterpolator(FLAGSHIP_DECEL)
-                    .start();
-        }
+                .alpha(1f)
+                    .setDuration(160)
+                .setInterpolator(FLAGSHIP_DECEL)
+                .start();
+    }
         if (sheet != null) {
             sheet.post(new Runnable() {
                 @Override
                 public void run() {
-                    float h = sheet.getHeight() > 0 ? sheet.getHeight() : UiKit.dp(sheet.getContext(), 340);
+                    float h = sheet.getHeight() > 0 ? sheet.getHeight() : UiKit.dp(sheet.getContext(), 320);
                     sheet.setTranslationY(h);
-                    sheet.setAlpha(0.92f);
+                    sheet.setAlpha(0.95f);
                     sheet.animate()
-                            .translationY(0f)
-                            .alpha(1f)
-                            .setDuration(250)
-                            .setInterpolator(FLAGSHIP_DECEL)
-                            .start();
-                }
+                .translationY(0f)
+                .alpha(1f)
+                            .setDuration(200)
+                .setInterpolator(FLAGSHIP_DECEL)
+                .withLayer()
+                .start();
+    }
             });
-        }
+    }
     }
 
     public static void animateSheetClose(View backdrop, View sheet, final Runnable onEnd) {
         if (backdrop != null) {
             backdrop.animate()
                     .alpha(0f)
-                    .setDuration(170)
+                    .setDuration(140)
                     .setInterpolator(FLAGSHIP_EXIT)
-                    .start();
-        }
+                .start();
+    }
         if (sheet != null) {
-            float h = sheet.getHeight() > 0 ? sheet.getHeight() : UiKit.dp(sheet.getContext(), 340);
-            sheet.animate()
+                    float h = sheet.getHeight() > 0 ? sheet.getHeight() : UiKit.dp(sheet.getContext(), 320);
+                    sheet.animate()
                     .translationY(h)
-                    .alpha(0.85f)
-                    .setDuration(190)
+                    .alpha(0.9f)
+                .setDuration(150)
                     .setInterpolator(FLAGSHIP_EXIT)
+                .withLayer()
                     .withEndAction(new Runnable() {
-                        @Override
-                        public void run() {
+                @Override
+                public void run() {
                             if (onEnd != null) onEnd.run();
-                        }
+    }
                     })
-                    .start();
+                .start();
         } else if (onEnd != null) {
             onEnd.run();
-        }
+    }
     }
 
     public static void applyPressScale(final View view) {
         if (view == null) return;
         view.setOnTouchListener(new View.OnTouchListener() {
-            @Override
+                @Override
             public boolean onTouch(View v, MotionEvent event) {
                 int a = event.getActionMasked();
                 if (a == MotionEvent.ACTION_DOWN) {
@@ -148,46 +144,112 @@ public final class AnimKit {
                             .scaleX(0.965f)
                             .scaleY(0.965f)
                             .setDuration(70)
-                            .setInterpolator(FLAGSHIP_DECEL)
-                            .start();
+                .setInterpolator(FLAGSHIP_DECEL)
+                .start();
                 } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
                     v.animate()
-                            .scaleX(1f)
-                            .scaleY(1f)
-                            .setDuration(160)
-                            .setInterpolator(SPRING_POP)
-                            .start();
-                }
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(160)
+                    .setInterpolator(SPRING_POP)
+                .start();
+    }
                 return false;
-            }
-        });
+    }
+            });
     }
 
     @SuppressWarnings("deprecation")
     public static void transitionPush(Activity act) {
         if (act != null) {
             act.overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left_subtle);
-        }
+    }
     }
 
     @SuppressWarnings("deprecation")
     public static void transitionPop(Activity act) {
         if (act != null) {
             act.overridePendingTransition(R.anim.slide_in_left_subtle, R.anim.slide_out_right);
-        }
+    }
     }
 
     @SuppressWarnings("deprecation")
     public static void transitionPlayerOpen(Activity act) {
         if (act != null) {
             act.overridePendingTransition(R.anim.slide_up_player, R.anim.fade_out_subtle);
-        }
+    }
     }
 
     @SuppressWarnings("deprecation")
     public static void transitionPlayerClose(Activity act) {
         if (act != null) {
             act.overridePendingTransition(R.anim.fade_in_subtle, R.anim.slide_down_player);
+    }
+    }
+
+    @SuppressWarnings("deprecation")
+    public static void transitionMusicPlayerOpen(Activity act) {
+        if (act != null) {
+            act.overridePendingTransition(R.anim.music_sheet_open, R.anim.fade_out_subtle);
         }
     }
-}
+
+    @SuppressWarnings("deprecation")
+    public static void transitionMusicPlayerClose(Activity act) {
+        if (act != null) {
+            act.overridePendingTransition(R.anim.fade_in_subtle, R.anim.music_sheet_close);
+        }
+    }
+
+    /** Flow FlowNavigationChrome / UnifiedMusicPlayerSheet mini bar appear animation. */
+    public static void animateMiniBarShow(View bar) {
+        if (bar == null) return;
+        bar.animate().cancel();
+        float lift = UiKit.dp(bar.getContext(), 28);
+        bar.setTranslationY(lift);
+        bar.setScaleX(0.95f);
+        bar.setScaleY(0.95f);
+        bar.setAlpha(0f);
+        bar.setVisibility(View.VISIBLE);
+        bar.animate()
+                .translationY(0f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .alpha(1f)
+                .setDuration(260L)
+                .setInterpolator(FLAGSHIP_DECEL)
+                .withLayer()
+                .start();
+    }
+
+    /** Flow MINI_BAR_FADE_DISTANCE (0.6x height) sink + scale-down + fade dismiss animation. */
+    public static void animateMiniBarDismiss(final View bar, final Runnable onEnd) {
+        if (bar == null) {
+            if (onEnd != null) onEnd.run();
+            return;
+        }
+        bar.animate().cancel();
+        float sink = (bar.getHeight() > 0 ? bar.getHeight() : UiKit.dp(bar.getContext(), 58)) * 0.6f;
+        bar.animate()
+                .translationY(sink)
+                .scaleX(0.94f)
+                .scaleY(0.94f)
+                .alpha(0f)
+                .setDuration(210L)
+                .setInterpolator(FLAGSHIP_EXIT)
+                .withLayer()
+                .withEndAction(new Runnable() {
+                    @Override
+                    public void run() {
+                        bar.setVisibility(View.GONE);
+                        bar.setTranslationY(0f);
+                        bar.setTranslationX(0f);
+                        bar.setScaleX(1f);
+                        bar.setScaleY(1f);
+                        bar.setAlpha(1f);
+                        if (onEnd != null) onEnd.run();
+                    }
+                })
+                .start();
+    }
+    }

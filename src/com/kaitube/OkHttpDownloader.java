@@ -66,7 +66,7 @@ public final class OkHttpDownloader extends Downloader {
         RequestBody body = null;
         if (dataToSend != null) {
             body = RequestBody.create(dataToSend);
-        }
+    }
 
         okhttp3.Request.Builder builder = new okhttp3.Request.Builder()
                 .method(httpMethod, body)
@@ -80,8 +80,8 @@ public final class OkHttpDownloader extends Downloader {
             builder.removeHeader(key);
             for (String v : values) {
                 builder.addHeader(key, v);
-            }
-        }
+    }
+    }
 
         okhttp3.Request builtReq = builder.build();
         okhttp3.Response response = null;
@@ -93,23 +93,23 @@ public final class OkHttpDownloader extends Downloader {
                     r.close();
                     try { Thread.sleep(250L * (attempt + 1)); } catch (InterruptedException ignored) {}
                     continue;
-                }
+    }
                 response = r;
                 break;
             } catch (IOException ioe) {
                 lastIo = ioe;
                 if (attempt < 2) {
                     try { Thread.sleep(250L * (attempt + 1)); } catch (InterruptedException ignored) {}
-                }
-            }
-        }
+    }
+    }
+    }
         if (response == null) {
             throw lastIo != null ? lastIo : new IOException("Request failed");
-        }
+    }
         if (response.code() == 429) {
             response.close();
             throw new ReCaptchaException("reCaptcha Challenge requested", url);
-        }
+    }
 
         ResponseBody respBody = response.body();
         String bodyStr = respBody != null ? respBody.string() : "";
@@ -123,21 +123,21 @@ public final class OkHttpDownloader extends Downloader {
         );
     }
 
-    /**
+/**
      * Prefers IPv4 addresses over IPv6 to eliminate broken IPv6 routing / 5G+ VoNR handshake stalls,
      * falling back to all system addresses when no IPv4 record exists.
-     */
+ */
     private static final class IPv4FirstDns implements Dns {
-        @Override
+    @Override
         public List<InetAddress> lookup(String hostname) throws UnknownHostException {
             List<InetAddress> all = Dns.SYSTEM.lookup(hostname);
             List<InetAddress> ipv4 = new ArrayList<>();
             for (InetAddress addr : all) {
                 if (addr instanceof Inet4Address) {
                     ipv4.add(addr);
-                }
-            }
-            return ipv4.isEmpty() ? all : ipv4;
-        }
     }
-}
+    }
+            return ipv4.isEmpty() ? all : ipv4;
+    }
+    }
+    }

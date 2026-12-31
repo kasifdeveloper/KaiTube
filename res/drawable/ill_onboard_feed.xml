@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="240dp"
+    android:height="150dp"
+    android:viewportWidth="240"
+    android:viewportHeight="150">
+    <!-- Neural Graph Connection Lines -->
+    <path
+        android:strokeColor="#55FF2B3D"
+        android:strokeWidth="1.6"
+        android:pathData="M42,46 L108,74 M36,96 L108,74 M62,124 L108,74" />
+    <path
+        android:strokeColor="#557C9BFF"
+        android:strokeWidth="1.6"
+        android:pathData="M42,46 L36,96 L62,124" />
+    <!-- Signal Nodes -->
+    <path android:fillColor="#FF2B3D" android:pathData="M42,36a10,10 0 1,0 0,20a10,10 0 1,0 0,-20z" />
+    <path android:fillColor="#7C9BFF" android:pathData="M36,88a8,8 0 1,0 0,16a8,8 0 1,0 0,-16z" />
+    <path android:fillColor="#22C55E" android:pathData="M62,117a7,7 0 1,0 0,14a7,7 0 1,0 0,-14z" />
+
+    <!-- Smart Feed Card Stack -->
+    <path
+        android:fillColor="#16161D"
+        android:strokeColor="#28FFFFFF"
+        android:strokeWidth="1.2"
+        android:pathData="M104,24h108c7.7,0 14,6.3 14,14v74c0,7.7 -6.3,14 -14,14H104c-7.7,0 -14,-6.3 -14,-14V38C90,30.3 96.3,24 104,24z" />
+    <!-- Top Thumbnail -->
+    <path
+        android:fillColor="#252531"
+        android:pathData="M104,36h108c3.3,0 6,2.7 6,6v42c0,3.3 -2.7,6 -6,6H104c-3.3,0 -6,-2.7 -6,-6V42C98,38.7 100.7,36 104,36z" />
+    <!-- Play icon inside feed card -->
+    <path
+        android:fillColor="#FF2B3D"
+        android:pathData="M158,52a11,11 0 1,0 0,22a11,11 0 1,0 0,-22z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M155,58.5 L163,63 L155,67.5 Z" />
+    <!-- Continue Watching Progress Bar at Bottom of Thumbnail -->
+    <path
+        android:fillColor="#44FFFFFF"
+        android:pathData="M98,86h120v4H98z" />
+    <path
+        android:fillColor="#FF2B3D"
+        android:pathData="M98,86h72v4H98z" />
+    <!-- Title & Channel Meta Bars -->
+    <path
+        android:fillColor="#E2E2EC"
+        android:pathData="M102,100h88c2,0 3.5,1.5 3.5,3.5S192,107 190,107h-88c-2,0 -3.5,-1.5 -3.5,-3.5S100,100 102,100z" />
+    <path
+        android:fillColor="#78788A"
+        android:pathData="M102,112h54c1.5,0 2.5,1 2.5,2.5S157.5,117 156,117h-54c-1.5,0 -2.5,-1 -2.5,-2.5S100.5,112 102,112z" />
+</vector>

@@ -41,7 +41,7 @@ public final class ShimmerDrawable extends Drawable {
             this.shimmerColors = new int[]{0x0DFFFFFF, 0x28FFFFFF, 0x0DFFFFFF};
         }
         start();
-    }
+        }
 
     public void start() {
         if (animator != null && animator.isRunning()) return;
@@ -55,19 +55,19 @@ public final class ShimmerDrawable extends Drawable {
             public void onAnimationUpdate(ValueAnimator animation) {
                 progress = (Float) animation.getAnimatedValue();
                 invalidateSelf();
-            }
+        }
         });
         animator.start();
-    }
+        }
 
     public void stop() {
         if (animator != null) {
             animator.cancel();
             animator = null;
         }
-    }
+        }
 
-    @Override
+            @Override
     protected void onBoundsChange(Rect bounds) {
         super.onBoundsChange(bounds);
         boundsF.set(bounds);
@@ -79,9 +79,9 @@ public final class ShimmerDrawable extends Drawable {
                 new float[]{0f, 0.5f, 1f},
                 Shader.TileMode.CLAMP);
         shimmerPaint.setShader(gradient);
-    }
+        }
 
-    @Override
+            @Override
     public void draw(Canvas canvas) {
         if (boundsF.width() <= 0 || boundsF.height() <= 0) return;
         if (cornerRadiusPx > 0f) {
@@ -94,28 +94,28 @@ public final class ShimmerDrawable extends Drawable {
             float offsetX = (progress * 4f * w) - (2f * w);
             shaderMatrix.setTranslate(offsetX, 0f);
             gradient.setLocalMatrix(shaderMatrix);
-            if (cornerRadiusPx > 0f) {
+        if (cornerRadiusPx > 0f) {
                 canvas.drawRoundRect(boundsF, cornerRadiusPx, cornerRadiusPx, shimmerPaint);
-            } else {
+        } else {
                 canvas.drawRect(boundsF, shimmerPaint);
-            }
         }
-    }
+        }
+        }
 
-    @Override
+            @Override
     public void setAlpha(int alpha) {
         basePaint.setAlpha(alpha);
         shimmerPaint.setAlpha(alpha);
-    }
+        }
 
-    @Override
+            @Override
     public void setColorFilter(ColorFilter colorFilter) {
         shimmerPaint.setColorFilter(colorFilter);
-    }
+        }
 
-    @Override
+            @Override
     @SuppressWarnings("deprecation")
     public int getOpacity() {
         return PixelFormat.TRANSLUCENT;
-    }
-}
+        }
+        }

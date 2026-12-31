@@ -16,6 +16,7 @@ public final class KaiTubeModels {
     public static final class FeedPage {
         public final List<VideoItem> items = new ArrayList<>();
         public final List<ChannelData> channels = new ArrayList<>();
+        public final List<RemotePlaylistItem> playlists = new ArrayList<>();
         public Object nextPage;
         public Object tabHandler;
         public String query = "";
@@ -41,6 +42,8 @@ public final class KaiTubeModels {
         public String title = "";
         public String channelName = "";
         public String channelUrl = "";
+        public ArrayList<String> artistNames = new ArrayList<>();
+        public ArrayList<String> artistIds = new ArrayList<>();
         public String channelAvatarUrl = "";
         public String thumbnailUrl = "";
         public long durationSec;
@@ -54,20 +57,37 @@ public final class KaiTubeModels {
             StringBuilder sb = new StringBuilder();
             if (channelName != null && !channelName.isEmpty()) {
                 sb.append(channelName);
-            }
+    }
             if (isLive) {
                 if (sb.length() > 0) sb.append(" \u00B7 ");
                 sb.append("LIVE");
             } else if (viewCount > 0) {
                 if (sb.length() > 0) sb.append(" \u00B7 ");
                 sb.append(UiKit.formatViews(viewCount));
-            }
+    }
             if (uploadDate != null && !uploadDate.isEmpty()) {
                 if (sb.length() > 0) sb.append(" \u00B7 ");
                 sb.append(uploadDate);
-            }
+    }
             return sb.toString();
-        }
+    }
+    }
+
+    public static final class DashMeta implements Serializable {
+        public int itag;
+        public boolean isAudio;
+        public String containerMimeType = "";
+        public String codec = "";
+        public int bitrate;
+        public int width;
+        public int height;
+        public int fps;
+        public int audioChannels;
+        public int initStart = -1;
+        public int initEnd = -1;
+        public int indexStart = -1;
+        public int indexEnd = -1;
+        public long approxDurationMs = -1L;
     }
 
     public static final class AudioTrackInfo implements Serializable {
@@ -76,6 +96,7 @@ public final class KaiTubeModels {
         public String url = "";
         public int bitrate;
         public boolean isOriginal;
+        public DashMeta dashMeta;
     }
 
     public static final class StreamFormat implements Serializable {
@@ -87,6 +108,8 @@ public final class KaiTubeModels {
         public boolean saveToPhoneStorage;
         public String ext = "mp4";
         public long approxBytes;
+        public DashMeta videoDashMeta;
+        public DashMeta audioDashMeta;
     }
 
     public static final class SubtitleTrack implements Serializable {
@@ -108,6 +131,7 @@ public final class KaiTubeModels {
         public String hlsUrl = "";
         public String dashUrl = "";
         public String bestAudioUrl = "";
+        public DashMeta bestAudioDashMeta;
         public String selectedAudioLabel = "Original";
         public final List<AudioTrackInfo> audioTracks = new ArrayList<>();
         public final List<StreamFormat> audioFormats = new ArrayList<>();
@@ -120,11 +144,17 @@ public final class KaiTubeModels {
 
     public static final class CommentItem implements Serializable {
         public String author = "";
+        public String avatarUrl = "";
+        public String authorUrl = "";
         public String text = "";
         public String published = "";
+        public String textualLikeCount = "";
         public int likeCount;
         public int replyCount;
         public boolean isCreator;
+        public boolean isPinned;
+        public boolean isHearted;
+        public boolean isVerified;
         public transient Object repliesPage;
     }
 
@@ -133,6 +163,8 @@ public final class KaiTubeModels {
         public String url = "";
         public String thumbnailUrl = "";
         public String uploaderName = "";
+        public String uploaderUrl = "";
+        public String uploaderAvatarUrl = "";
         public long streamCount;
     }
 
@@ -176,19 +208,25 @@ public final class KaiTubeModels {
         public String audioStreamUrl = "";
         public String subtitleUrl = "";
         public boolean audioOnly;
+        public boolean saveToPhoneStorage;
         public String localPath = "";
         public String localSubPath = "";
         public long totalBytes;
         public long downloadedBytes;
         public long speedBytesPerSec;
-        public boolean saveToPhoneStorage;
         public int status;
         public long durationSec;
 
+        /** Completed percentage of this download, clamped to 0-100. */
         public int progressPercent() {
-            if (status == STATUS_COMPLETED) return 100;
-            if (totalBytes <= 0L) return 0;
-            return (int) Math.min(100L, Math.max(0L, (downloadedBytes * 100L) / totalBytes));
-        }
+            if (totalBytes <= 0) {
+                return 0;
     }
-}
+            long pct = (downloadedBytes * 100L) / totalBytes;
+            if (pct < 0) {
+                return 0;
+    }
+            return (int) Math.min(100L, pct);
+    }
+    }
+    }

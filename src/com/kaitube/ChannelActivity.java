@@ -32,6 +32,7 @@ import java.util.Set;
  *  - Playlists Tab: loads channel playlists and opens them in PlaylistActivity
  */
 public class ChannelActivity extends Activity {
+    private MiniPlayerHost miniPlayerHost;
 
     public static final String EXTRA_URL = "channel_url";
     public static final String EXTRA_NAME = "channel_name";
@@ -87,7 +88,7 @@ public class ChannelActivity extends Activity {
         avatarWrap.setLayoutParams(new LinearLayout.LayoutParams(avSize, avSize));
         avatarWrap.setClipToOutline(true);
         avatarWrap.setOutlineProvider(new ViewOutlineProvider() {
-            @Override
+    @Override
             public void getOutline(View view, Outline outline) {
                 outline.setOval(0, 0, view.getWidth(), view.getHeight());
             }
@@ -125,7 +126,7 @@ public class ChannelActivity extends Activity {
         bioTv.setPadding(UiKit.dp(this, 16), 0, UiKit.dp(this, 16), UiKit.dp(this, 12));
         bioTv.setVisibility(View.GONE);
         bioTv.setOnClickListener(new View.OnClickListener() {
-            @Override
+    @Override
             public void onClick(View v) {
                 if (channelData != null) showAboutSheet(channelData);
             }
@@ -134,7 +135,7 @@ public class ChannelActivity extends Activity {
 
         final boolean[] isSub = {KaiTubeDb.get(this).isSubscribed(channelUrl)};
         final TextView subBtn = UiKit.label(this, isSub[0] ? "Subscribed" : "Subscribe", 13.5f,
-                isSub[0] ? ThemeManager.textPrimary(this) : 0xFFFFFFFF, UiKit.fontBold(this));
+                isSub[0] ? ThemeManager.textPrimary(this) : ThemeManager.onAccentColor(this), UiKit.fontBold(this));
         subBtn.setGravity(Gravity.CENTER);
         subBtn.setBackground(UiKit.roundedRect(
                 isSub[0] ? ThemeManager.surface2Color(this) : ThemeManager.accent(this),
@@ -144,14 +145,14 @@ public class ChannelActivity extends Activity {
         slp.setMargins(UiKit.dp(this, 16), 0, UiKit.dp(this, 16), UiKit.dp(this, 12));
         subBtn.setLayoutParams(slp);
         subBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
+    @Override
             public void onClick(View v) {
                 isSub[0] = !isSub[0];
                 String av = channelData != null ? channelData.avatarUrl : "";
                 KaiTubeDb.get(ChannelActivity.this).setSubscribed(channelUrl, channelName, av, isSub[0]);
                 subBtn.setText(isSub[0] ? "Subscribed" : "Subscribe");
-                subBtn.setTextColor(isSub[0] ? ThemeManager.textPrimary(ChannelActivity.this) : 0xFFFFFFFF);
-                subBtn.setBackground(UiKit.roundedRect(
+                subBtn.setTextColor(isSub[0] ? ThemeManager.textPrimary(ChannelActivity.this) : ThemeManager.onAccentColor(ChannelActivity.this));
+        subBtn.setBackground(UiKit.roundedRect(
                         isSub[0] ? ThemeManager.surface2Color(ChannelActivity.this)
                                 : ThemeManager.accent(ChannelActivity.this),
                         UiKit.dp(ChannelActivity.this, 20), 0, 0));
@@ -225,7 +226,7 @@ public class ChannelActivity extends Activity {
         body.addView(moreSpinner, mlp);
 
         Runnable refreshTabs = new Runnable() {
-            @Override
+    @Override
             public void run() {
                 tabVideos.setTextColor(activeSubTab == 0 ? ThemeManager.textPrimary(ChannelActivity.this) : ThemeManager.textMuted(ChannelActivity.this));
                 tabPlaylists.setTextColor(activeSubTab == 1 ? ThemeManager.textPrimary(ChannelActivity.this) : ThemeManager.textMuted(ChannelActivity.this));
@@ -236,56 +237,58 @@ public class ChannelActivity extends Activity {
             }
         };
         tabVideos.setOnClickListener(new View.OnClickListener() {
-            @Override
+    @Override
             public void onClick(View v) {
                 activeSubTab = 0;
                 refreshTabs.run();
             }
         });
         tabPlaylists.setOnClickListener(new View.OnClickListener() {
-            @Override
+    @Override
             public void onClick(View v) {
                 activeSubTab = 1;
                 refreshTabs.run();
             }
         });
         tabAbout.setOnClickListener(new View.OnClickListener() {
-            @Override
+    @Override
             public void onClick(View v) {
                 activeSubTab = 2;
                 refreshTabs.run();
             }
         });
 
+        body.setPadding(body.getPaddingLeft(), body.getPaddingTop(), body.getPaddingRight(), UiKit.dp(this, 96));
         sv.addView(body);
         root.addView(sv, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(root);
+        miniPlayerHost = MiniPlayerHost.attach(this);
 
         sv.setOnScrollChangeListener(new View.OnScrollChangeListener() {
-            @Override
+    @Override
             public void onScrollChange(View v, int scrollX, int scrollY, int oldScrollX, int oldScrollY) {
                 if (activeSubTab != 0 || loadingMore || videosPage == null || videosPage.nextPage == null) return;
                 int contentH = body.getHeight();
                 int viewH = sv.getHeight();
                 if (contentH > 0 && (scrollY + viewH) >= (contentH - UiKit.dp(ChannelActivity.this, 500))) {
                     loadMoreVideos(videosList, moreSpinner);
-                }
+            }
             }
         });
 
         rebuildSortRow(sortRow, videosList);
 
         YouTubeRepository.fetchChannel(channelUrl, new YouTubeRepository.Callback<KaiTubeModels.ChannelData>() {
-            @Override
+    @Override
             public void onSuccess(KaiTubeModels.ChannelData ch) {
                 channelData = ch;
                 if (!ch.name.isEmpty()) {
                     channelName = ch.name;
                     titleTv.setText(ch.name);
-                }
-                if (!ch.bannerUrl.isEmpty()) ImageLoader.load(banner, ch.bannerUrl);
-                if (!ch.avatarUrl.isEmpty()) ImageLoader.load(avatarImg, ch.avatarUrl);
+            }
+                if (!ch.bannerUrl.isEmpty()) ImageLoader.loadHero(banner, ch.bannerUrl);
+                if (!ch.avatarUrl.isEmpty()) ImageLoader.loadAvatar(avatarImg, ch.avatarUrl, 72);
 
                 String subTxt = ch.subscriberCount > 0
                         ? UiKit.formatViews(ch.subscriberCount).replace("views", "subscribers")
@@ -296,12 +299,15 @@ public class ChannelActivity extends Activity {
                 if (!ch.description.isEmpty()) {
                     bioTv.setText(ch.description.replace('\n', ' ').trim());
                     bioTv.setVisibility(View.VISIBLE);
-                    aboutSection.addView(UiKit.label(ChannelActivity.this, ch.description, 13.5f,
-                            ThemeManager.textPrimary(ChannelActivity.this), UiKit.fontRegular(ChannelActivity.this)));
+                    TextView aboutTv = UiKit.label(ChannelActivity.this, "", 13.5f,
+                            ThemeManager.textPrimary(ChannelActivity.this), UiKit.fontRegular(ChannelActivity.this));
+                    aboutTv.setLineSpacing(UiKit.dp(ChannelActivity.this, 2), 1.0f);
+                    RichLinkHelper.apply(ChannelActivity.this, aboutTv, ch.description, null, null);
+                    aboutSection.addView(aboutTv);
                 } else {
                     aboutSection.addView(UiKit.label(ChannelActivity.this, "No description provided.", 13.5f,
                             ThemeManager.textMuted(ChannelActivity.this), UiKit.fontRegular(ChannelActivity.this)));
-                }
+            }
 
                 // Populate Videos
                 allChannelVideos.clear();
@@ -309,7 +315,7 @@ public class ChannelActivity extends Activity {
                 videosPage = ch.videosPage;
                 for (KaiTubeModels.VideoItem v : ch.videos) {
                     if (seenIds.add(v.id)) allChannelVideos.add(v);
-                }
+            }
                 renderSortedVideos(videosList);
 
                 // Populate Playlists
@@ -321,19 +327,19 @@ public class ChannelActivity extends Activity {
                 } else {
                     for (KaiTubeModels.RemotePlaylistItem pl : ch.playlists) {
                         playlistsSection.addView(playlistRow(pl));
-                    }
-                }
+            }
+            }
             }
 
-            @Override
+    @Override
             public void onError(String message) {
                 videosList.removeAllViews();
                 statsTv.setText("Could not load channel");
                 videosList.addView(UiKit.label(ChannelActivity.this, message, 13f,
-                        ThemeManager.textMuted(ChannelActivity.this), UiKit.fontRegular(ChannelActivity.this)));
+                            ThemeManager.textMuted(ChannelActivity.this), UiKit.fontRegular(ChannelActivity.this)));
             }
         });
-    }
+            }
 
     private void rebuildSortRow(final LinearLayout sortRow, final LinearLayout videosList) {
         sortRow.removeAllViews();
@@ -341,54 +347,54 @@ public class ChannelActivity extends Activity {
         for (int i = 0; i < labels.length; i++) {
             final int mode = i;
             sortRow.addView(UiKit.chip(this, labels[i], activeSort == i, new Runnable() {
-                @Override
-                public void run() {
+    @Override
+            public void run() {
                     activeSort = mode;
-                    rebuildSortRow(sortRow, videosList);
-                    renderSortedVideos(videosList);
-                }
+        rebuildSortRow(sortRow, videosList);
+                renderSortedVideos(videosList);
+            }
             }));
-        }
-    }
+            }
+            }
 
     private void renderSortedVideos(LinearLayout videosList) {
-        videosList.removeAllViews();
+                videosList.removeAllViews();
         if (allChannelVideos.isEmpty()) {
             videosList.addView(UiKit.label(this, "No videos found on this channel.", 13.5f,
                     ThemeManager.textMuted(this), UiKit.fontRegular(this)));
             return;
-        }
+            }
         List<KaiTubeModels.VideoItem> display = new ArrayList<>(allChannelVideos);
         if (activeSort == SORT_POPULAR) {
             Collections.sort(display, new Comparator<KaiTubeModels.VideoItem>() {
-                @Override
+    @Override
                 public int compare(KaiTubeModels.VideoItem a, KaiTubeModels.VideoItem b) {
                     return Long.compare(b.viewCount, a.viewCount);
-                }
-            });
+            }
+        });
         } else if (activeSort == SORT_OLDEST) {
             Collections.reverse(display);
-        }
+            }
 
         VideoCardBuilder.VideoActions actions = new VideoCardBuilder.VideoActions() {
-            @Override
+    @Override
             public void onPlay(KaiTubeModels.VideoItem item) {
                 VideoCardBuilder.openPlayer(ChannelActivity.this, item);
             }
 
-            @Override
+    @Override
             public void onMore(KaiTubeModels.VideoItem item) {
-                VideoCardBuilder.openPlayer(ChannelActivity.this, item);
+                DownloadPickerHelper.showVideoActionMenu(ChannelActivity.this, item);
             }
 
-            @Override
+    @Override
             public void onChannel(KaiTubeModels.VideoItem item) {
             }
         };
         for (KaiTubeModels.VideoItem v : display) {
             videosList.addView(VideoCardBuilder.feedCard(this, v, actions));
-        }
-    }
+            }
+            }
 
     private LinearLayout playlistRow(final KaiTubeModels.RemotePlaylistItem pl) {
         LinearLayout row = new LinearLayout(this);
@@ -401,7 +407,7 @@ public class ChannelActivity extends Activity {
         thumb.setBackgroundColor(ThemeManager.surfaceColor(this));
         thumb.setClipToOutline(true);
         thumb.setOutlineProvider(new ViewOutlineProvider() {
-            @Override
+    @Override
             public void getOutline(View view, Outline outline) {
                 outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), rad);
             }
@@ -425,7 +431,7 @@ public class ChannelActivity extends Activity {
             clp.gravity = Gravity.BOTTOM | Gravity.END;
             clp.setMargins(0, 0, UiKit.dp(this, 5), UiKit.dp(this, 5));
             thumb.addView(cnt, clp);
-        }
+            }
         row.addView(thumb);
 
         LinearLayout col = new LinearLayout(this);
@@ -443,7 +449,7 @@ public class ChannelActivity extends Activity {
 
         row.addView(UiKit.iconView(this, R.drawable.ic_chevron_right, 18, ThemeManager.textMuted(this)));
         row.setOnClickListener(new View.OnClickListener() {
-            @Override
+    @Override
             public void onClick(View v) {
                 Intent i = new Intent(ChannelActivity.this, PlaylistActivity.class);
                 i.putExtra(PlaylistActivity.EXTRA_REMOTE_URL, pl.url);
@@ -452,7 +458,7 @@ public class ChannelActivity extends Activity {
             }
         });
         return row;
-    }
+            }
 
     private void loadMoreVideos(final LinearLayout videosList, final ProgressBar spinner) {
         if (loadingMore || videosPage == null || videosPage.nextPage == null) return;
@@ -461,7 +467,7 @@ public class ChannelActivity extends Activity {
 
         YouTubeRepository.fetchMoreChannelVideos(videosPage, seenIds,
                 new YouTubeRepository.Callback<KaiTubeModels.FeedPage>() {
-                    @Override
+    @Override
                     public void onSuccess(KaiTubeModels.FeedPage next) {
                         loadingMore = false;
                         spinner.setVisibility(View.GONE);
@@ -469,35 +475,60 @@ public class ChannelActivity extends Activity {
                         for (KaiTubeModels.VideoItem v : next.items) {
                             if (seenIds.add(v.id)) {
                                 allChannelVideos.add(v);
-                            }
-                        }
-                        renderSortedVideos(videosList);
-                    }
+            }
+            }
+                renderSortedVideos(videosList);
+            }
 
-                    @Override
-                    public void onError(String message) {
+    @Override
+            public void onError(String message) {
                         loadingMore = false;
                         spinner.setVisibility(View.GONE);
-                    }
-                });
-    }
+            }
+        });
+            }
 
     private void showAboutSheet(final KaiTubeModels.ChannelData ch) {
         UiKit.showBottomSheet(this, ch.name, "About channel", new UiKit.SheetContentBuilder() {
-            @Override
-            public void build(LinearLayout body, Dialog dialog) {
-                TextView tv = UiKit.label(ChannelActivity.this, ch.description, 13.5f,
+    @Override
+            public void build(LinearLayout body, final Dialog dialog) {
+                TextView tv = UiKit.label(ChannelActivity.this, "", 13.5f,
                         ThemeManager.textPrimary(ChannelActivity.this), UiKit.fontRegular(ChannelActivity.this));
+                tv.setLineSpacing(UiKit.dp(ChannelActivity.this, 2), 1.0f);
                 tv.setPadding(UiKit.dp(ChannelActivity.this, 10), UiKit.dp(ChannelActivity.this, 4),
                         UiKit.dp(ChannelActivity.this, 10), UiKit.dp(ChannelActivity.this, 10));
+                RichLinkHelper.apply(ChannelActivity.this, tv, ch.description, null, new Runnable() {
+                    @Override
+                    public void run() {
+                        dialog.dismiss();
+                    }
+                });
                 body.addView(tv);
             }
         });
-    }
+            }
 
     @Override
     public void finish() {
         super.finish();
         AnimKit.transitionPop(this);
+            }
+            
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (miniPlayerHost != null) miniPlayerHost.onResume();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (miniPlayerHost != null) miniPlayerHost.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (miniPlayerHost != null) miniPlayerHost.onDestroy();
+        super.onDestroy();
     }
 }

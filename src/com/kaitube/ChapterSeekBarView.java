@@ -36,6 +36,7 @@ public class ChapterSeekBarView extends View {
     private long bufferedMs = 0L;
     private boolean dragging = false;
     private SeekListener seekListener;
+    private OnSeekListener onSeekListener;
 
     public ChapterSeekBarView(Context ctx) {
         super(ctx);
@@ -52,13 +53,8 @@ public class ChapterSeekBarView extends View {
         this.seekListener = l;
     }
 
-    public void setOnSeekListener(final OnSeekListener l) {
-        this.seekListener = l == null ? null : new SeekListener() {
-            @Override
-            public void onSeek(long targetMs) {
-                l.onSeekTo(targetMs);
-            }
-        };
+    public void setOnSeekListener(OnSeekListener l) {
+        this.onSeekListener = l;
     }
 
     public void setAccentColor(int accent) {
@@ -74,9 +70,9 @@ public class ChapterSeekBarView extends View {
             for (KaiTubeModels.ChapterItem c : chapters) {
                 if (c.startSec > 0) {
                     chapterStartsMs.add(c.startSec * 1000L);
-                }
-            }
-        }
+    }
+    }
+    }
         invalidate();
     }
 
@@ -115,8 +111,8 @@ public class ChapterSeekBarView extends View {
             if (f > 0.02f && f < 0.98f) {
                 float x = pad + usableW * f;
                 canvas.drawRect(x - notchW * 0.5f, top - 1f, x + notchW * 0.5f, bot + 1f, notchPaint);
-            }
-        }
+    }
+    }
 
         // Thumb + glow
         float thumbX = pad + usableW * playFrac;
@@ -136,11 +132,11 @@ public class ChapterSeekBarView extends View {
             case MotionEvent.ACTION_DOWN:
                 dragging = true;
                 positionMs = target;
-                invalidate();
+        invalidate();
                 return true;
             case MotionEvent.ACTION_MOVE:
                 positionMs = target;
-                invalidate();
+        invalidate();
                 return true;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
@@ -148,11 +144,14 @@ public class ChapterSeekBarView extends View {
                 positionMs = target;
                 if (seekListener != null) {
                     seekListener.onSeek(target);
-                }
-                invalidate();
+    }
+                if (onSeekListener != null) {
+                    onSeekListener.onSeekTo(target);
+    }
+        invalidate();
                 return true;
             default:
                 return super.onTouchEvent(event);
-        }
     }
-}
+    }
+    }

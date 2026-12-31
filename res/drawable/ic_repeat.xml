@@ -4,8 +4,8 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <path android:pathData="M17 1l4 4-4 4" android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round"/>
-    <path android:pathData="M3 11V9a4 4 0 0 1 4-4h14" android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round"/>
-    <path android:pathData="M7 23l-4-4 4-4" android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round"/>
-    <path android:pathData="M21 13v2a4 4 0 0 1-4 4H3" android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    <!-- Premium compact Material-proportioned Repeat icon (16dp optical box) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M7,7.5 H16.5 V10 L20,6.5 L16.5,3 V5.5 H6.5 C5.67,5.5 5,6.17 5,7 V11.5 H7 V7.5 Z M17,16.5 H7.5 V14 L4,17.5 L7.5,21 V18.5 H17.5 C18.33,18.5 19,17.83 19,17 V12.5 H17 V16.5 Z" />
 </vector>

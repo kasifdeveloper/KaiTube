@@ -22,10 +22,10 @@ public final class MediaMuxerHelper {
     private MediaMuxerHelper() {
     }
 
-    /**
+/**
      * Inspects video & audio codecs and chooses the right Android MediaMuxer container format.
      * Returns true if WebM should be used, false for MP4.
-     */
+ */
     public static boolean shouldUseWebm(String videoPath, String audioPath) {
         MediaExtractor ve = new MediaExtractor();
         MediaExtractor ae = new MediaExtractor();
@@ -42,7 +42,7 @@ public final class MediaMuxerHelper {
         } finally {
             try { ve.release(); } catch (Throwable ignored) {}
             try { ae.release(); } catch (Throwable ignored) {}
-        }
+    }
     }
 
     private static String getFirstMime(MediaExtractor ex, String prefix) {
@@ -51,7 +51,7 @@ public final class MediaMuxerHelper {
             MediaFormat fmt = ex.getTrackFormat(i);
             String mime = fmt.getString(MediaFormat.KEY_MIME);
             if (mime != null && mime.startsWith(prefix)) return mime;
-        }
+    }
         return null;
     }
 
@@ -93,7 +93,7 @@ public final class MediaMuxerHelper {
             int videoTrackIndex = findTrack(videoExtractor, "video/");
             if (videoTrackIndex < 0) {
                 throw new IOException("No video track found");
-            }
+    }
             videoExtractor.selectTrack(videoTrackIndex);
             MediaFormat videoFormat = videoExtractor.getTrackFormat(videoTrackIndex);
             int outVideoTrack = muxer.addTrack(videoFormat);
@@ -101,7 +101,7 @@ public final class MediaMuxerHelper {
             int audioTrackIndex = findTrack(audioExtractor, "audio/");
             if (audioTrackIndex < 0) {
                 throw new IOException("No audio track found");
-            }
+    }
             audioExtractor.selectTrack(audioTrackIndex);
             MediaFormat audioFormat = audioExtractor.getTrackFormat(audioTrackIndex);
             int outAudioTrack = muxer.addTrack(audioFormat);
@@ -128,7 +128,7 @@ public final class MediaMuxerHelper {
             while (!videoDone || !audioDone) {
                 if (Thread.currentThread().isInterrupted()) {
                     throw new IOException("Muxing interrupted");
-                }
+    }
                 long rawVTime = !videoDone ? videoExtractor.getSampleTime() : -1L;
                 long rawATime = !audioDone ? audioExtractor.getSampleTime() : -1L;
                 if (rawVTime < 0) videoDone = true;
@@ -161,10 +161,10 @@ public final class MediaMuxerHelper {
                                 progressListener.onProgress(pct, bps);
                                 lastReportTime = now;
                                 lastReportBytes = processedBytes;
-                            }
-                        }
+    }
+    }
                         if (!videoExtractor.advance()) videoDone = true;
-                    }
+    }
                 } else if (!audioDone) {
                     int size = audioExtractor.readSampleData(audioBuffer, 0);
                     if (size < 0) {
@@ -180,9 +180,9 @@ public final class MediaMuxerHelper {
                         muxer.writeSampleData(outAudioTrack, audioBuffer, bufferInfo);
                         processedBytes += size;
                         if (!audioExtractor.advance()) audioDone = true;
-                    }
-                }
-            }
+    }
+    }
+    }
 
             muxer.stop();
         } finally {
@@ -191,7 +191,7 @@ public final class MediaMuxerHelper {
             try { audioExtractor.release(); } catch (Throwable ignored) {}
             try { if (videoFis != null) videoFis.close(); } catch (Throwable ignored) {}
             try { if (audioFis != null) audioFis.close(); } catch (Throwable ignored) {}
-        }
+    }
     }
 
     private static int findTrack(MediaExtractor extractor, String mimePrefix) {
@@ -201,8 +201,8 @@ public final class MediaMuxerHelper {
             String mime = fmt.getString(MediaFormat.KEY_MIME);
             if (mime != null && mime.startsWith(mimePrefix)) {
                 return i;
-            }
-        }
+    }
+    }
         return -1;
     }
-}
+    }

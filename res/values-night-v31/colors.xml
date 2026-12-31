@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="splash_bg">#FF0F0F12</color>
+    <color name="splash_accent">@android:color/system_accent1_400</color>
+    <color name="splash_front">#FFFFFFFF</color>
+    <color name="splash_track">#FF3B3E46</color>
+    <color name="launcher_adaptive_accent">@android:color/system_accent1_400</color>
+</resources>

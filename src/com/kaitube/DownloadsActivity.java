@@ -27,6 +27,7 @@ import java.util.List;
 public class DownloadsActivity extends Activity {
 
     private LinearLayout listBox;
+    private MiniPlayerHost miniPlayerHost;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private boolean tickerActive = false;
 
@@ -39,7 +40,7 @@ public class DownloadsActivity extends Activity {
         }
     };
 
-    @Override
+        @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         ThemeManager.styleWindow(this);
@@ -53,26 +54,35 @@ public class DownloadsActivity extends Activity {
         sv.setVerticalScrollBarEnabled(false);
         listBox = new LinearLayout(this);
         listBox.setOrientation(LinearLayout.VERTICAL);
-        listBox.setPadding(UiKit.dp(this, 14), UiKit.dp(this, 4), UiKit.dp(this, 14), UiKit.dp(this, 36));
+        listBox.setPadding(UiKit.dp(this, 14), UiKit.dp(this, 4), UiKit.dp(this, 14), UiKit.dp(this, 96));
         sv.addView(listBox);
         root.addView(sv, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(root);
-    }
+        miniPlayerHost = MiniPlayerHost.attach(this);
+        }
 
-    @Override
+        @Override
     protected void onResume() {
         super.onResume();
         tickerActive = true;
         uiHandler.post(liveTicker);
-    }
+        if (miniPlayerHost != null) miniPlayerHost.onResume();
+        }
 
-    @Override
+        @Override
     protected void onPause() {
         super.onPause();
         tickerActive = false;
         uiHandler.removeCallbacks(liveTicker);
-    }
+        if (miniPlayerHost != null) miniPlayerHost.onPause();
+        }
+
+        @Override
+    protected void onDestroy() {
+        if (miniPlayerHost != null) miniPlayerHost.onDestroy();
+        super.onDestroy();
+        }
 
     private void renderDownloads() {
         listBox.removeAllViews();
@@ -91,7 +101,7 @@ public class DownloadsActivity extends Activity {
             if (d.localPath != null && !d.localPath.isEmpty()) {
                 File f = new File(d.localPath);
                 if (f.exists()) totalUsedBytes += f.length();
-            }
+        }
 
             DownloadService.LiveProgress live = DownloadService.getLiveProgress(d.videoId);
             long doneB = live != null ? live.downloadedBytes : d.downloadedBytes;
@@ -116,10 +126,10 @@ public class DownloadsActivity extends Activity {
             thumb.setBackgroundColor(ThemeManager.surface2Color(this));
             thumb.setClipToOutline(true);
             thumb.setOutlineProvider(new ViewOutlineProvider() {
-                @Override
+        @Override
                 public void getOutline(View view, Outline outline) {
                     outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), rad);
-                }
+        }
             });
             LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(UiKit.dp(this, 116), UiKit.dp(this, 66));
             tlp.setMarginEnd(UiKit.dp(this, 12));
@@ -158,7 +168,7 @@ public class DownloadsActivity extends Activity {
                 statusStr = d.qualityLabel + " \u00B7 Paused";
             } else {
                 statusStr = d.qualityLabel + " \u00B7 Failed";
-            }
+        }
 
             TextView sub = UiKit.label(this, statusStr, 11.5f, statusColor, UiKit.fontMedium(this));
             sub.setPadding(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 6));
@@ -182,9 +192,9 @@ public class DownloadsActivity extends Activity {
                 View rem = new View(this);
                 fillRow.addView(rem, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, Math.max(0, 100 - pct)));
                 track.addView(fillRow, new FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
                 col.addView(track);
-            }
+        }
 
             // Action pills
             LinearLayout acts = new LinearLayout(this);
@@ -192,47 +202,47 @@ public class DownloadsActivity extends Activity {
             if (status == KaiTubeModels.DownloadItem.STATUS_COMPLETED) {
                 TextView play = UiKit.pillButton(this, "Play", true);
                 play.setOnClickListener(new View.OnClickListener() {
-                    @Override
+        @Override
                     public void onClick(View v) {
                         Intent i = new Intent(DownloadsActivity.this, PlayerActivity.class);
                         i.putExtra(PlayerActivity.EXTRA_LOCAL_DOWNLOAD, d);
                         startActivity(i);
-                    }
-                });
+        }
+            });
                 acts.addView(play);
             } else if (status == KaiTubeModels.DownloadItem.STATUS_DOWNLOADING) {
                 TextView pause = UiKit.pillButton(this, "Pause", false);
                 pause.setOnClickListener(new View.OnClickListener() {
-                    @Override
+        @Override
                     public void onClick(View v) {
                         DownloadService.cancel(DownloadsActivity.this, d.videoId);
-                        renderDownloads();
-                    }
-                });
+            renderDownloads();
+        }
+            });
                 acts.addView(pause);
             } else {
                 TextView retry = UiKit.pillButton(this, "Resume", true);
                 retry.setOnClickListener(new View.OnClickListener() {
-                    @Override
+        @Override
                     public void onClick(View v) {
                         DownloadService.enqueue(DownloadsActivity.this, d);
-                        renderDownloads();
-                    }
-                });
+            renderDownloads();
+        }
+            });
                 acts.addView(retry);
-            }
+        }
 
             TextView del = UiKit.pillButton(this, "Delete", false);
             LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             dlp.setMarginStart(UiKit.dp(this, 8));
             del.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
+        @Override
+                    public void onClick(View v) {
                     DownloadService.deleteCompletely(DownloadsActivity.this, d.videoId, d.localPath);
                     Toast.makeText(DownloadsActivity.this, "Deleted", Toast.LENGTH_SHORT).show();
-                    renderDownloads();
-                }
+            renderDownloads();
+        }
             });
             acts.addView(del, dlp);
             col.addView(acts);
@@ -245,11 +255,11 @@ public class DownloadsActivity extends Activity {
         TextView foot = UiKit.label(this, usedMb, 11.5f, ThemeManager.textMuted(this), UiKit.fontRegular(this));
         foot.setPadding(UiKit.dp(this, 4), UiKit.dp(this, 10), 0, 0);
         listBox.addView(foot);
-    }
+        }
 
-    @Override
+        @Override
     public void finish() {
         super.finish();
         AnimKit.transitionPop(this);
-    }
-}
+        }
+        }

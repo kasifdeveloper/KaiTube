@@ -82,7 +82,25 @@ public class DownloadService extends Service {
         public long speedBytesPerSec;
         public String stage = "Downloading";
         public int status = KaiTubeModels.DownloadItem.STATUS_DOWNLOADING;
-    }
+
+        /** True while this task is still running (queued or downloading). */
+        public boolean active() {
+            return status == KaiTubeModels.DownloadItem.STATUS_QUEUED
+                    || status == KaiTubeModels.DownloadItem.STATUS_DOWNLOADING;
+        }
+
+        /** Completed percentage, clamped to 0-100. */
+        public int percent() {
+            if (totalBytes <= 0) {
+                return 0;
+        }
+            long pct = (downloadedBytes * 100L) / totalBytes;
+            if (pct < 0) {
+                return 0;
+        }
+            return (int) Math.min(100L, pct);
+        }
+        }
 
     private static final class ChunkState {
         final int index;
@@ -98,7 +116,7 @@ public class DownloadService extends Service {
             this.bytesDownloaded = bytesDownloaded;
             this.completed = completed;
         }
-    }
+        }
 
     private static final class ActiveRun {
         final AtomicBoolean cancelled = new AtomicBoolean(false);
@@ -110,7 +128,7 @@ public class DownloadService extends Service {
                 c.cancel();
             } else {
                 activeCalls.add(c);
-            }
+        }
         }
 
         synchronized void unregisterCall(Call c) {
@@ -122,13 +140,13 @@ public class DownloadService extends Service {
             if (isRemove) removed.set(true);
             for (Call c : activeCalls) {
                 try {
-                    c.cancel();
+                c.cancel();
                 } catch (Throwable ignored) {
-                }
-            }
+        }
+        }
             activeCalls.clear();
         }
-    }
+        }
 
     private static final Map<String, LiveProgress> LIVE_MAP = new ConcurrentHashMap<>();
     private static final Map<String, KaiTubeModels.DownloadItem> TASK_CACHE = new ConcurrentHashMap<>();
@@ -138,7 +156,7 @@ public class DownloadService extends Service {
 
     public static boolean isRecentlyCompleted(String videoId) {
         return videoId != null && SESSION_COMPLETED_IDS.contains(videoId);
-    }
+        }
 
     private final ExecutorService jobPool = Executors.newFixedThreadPool(2);
     private final ExecutorService chunkPool = Executors.newFixedThreadPool(12);
@@ -158,11 +176,11 @@ public class DownloadService extends Service {
                     .build();
         }
         return dlClient;
-    }
+        }
 
     public static LiveProgress getLiveProgress(String videoId) {
         return videoId == null ? null : LIVE_MAP.get(videoId);
-    }
+        }
 
     public static void enqueue(Context ctx, KaiTubeModels.DownloadItem task) {
         if (task == null || task.videoId == null) return;
@@ -170,20 +188,20 @@ public class DownloadService extends Service {
         if (prev != null) {
             if ((task.videoStreamUrl == null || task.videoStreamUrl.isEmpty()) && prev.videoStreamUrl != null) {
                 task.videoStreamUrl = prev.videoStreamUrl;
-            }
+        }
             if ((task.audioStreamUrl == null || task.audioStreamUrl.isEmpty()) && prev.audioStreamUrl != null) {
                 task.audioStreamUrl = prev.audioStreamUrl;
-            }
+        }
         }
         TASK_CACHE.put(task.videoId, task);
         Intent i = new Intent(ctx, DownloadService.class);
         i.putExtra(EXTRA_TASK, task);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             ctx.startForegroundService(i);
-        } else {
+            } else {
             ctx.startService(i);
         }
-    }
+        }
 
     public static void cancel(Context ctx, String videoId) {
         if (videoId == null) return;
@@ -197,12 +215,12 @@ public class DownloadService extends Service {
             lp.stage = "Paused";
             lp.speedBytesPerSec = 0;
         }
-    }
+        }
 
-    /**
+/**
      * Permanently stops any active/paused download, deletes DB row, cancels notification,
      * and deletes ALL temp/partial/final files so 0 bytes remain in app storage!
-     */
+ */
     public static void deleteCompletely(Context ctx, String videoId, String localPath) {
         if (ctx == null || videoId == null) return;
         ActiveRun run = ACTIVE_RUNS.get(videoId);
@@ -214,14 +232,14 @@ public class DownloadService extends Service {
         SESSION_COMPLETED_IDS.remove(videoId);
         KaiTubeDb.get(ctx).deleteDownload(videoId);
         cleanupAllFilesForVideo(ctx, videoId, localPath);
-        try {
+                try {
             Intent rm = new Intent(ctx, DownloadService.class)
                     .setAction(ACTION_REMOVE)
                     .putExtra(EXTRA_VIDEO_ID, videoId);
             ctx.startService(rm);
-        } catch (Throwable ignored) {
+                } catch (Throwable ignored) {
         }
-    }
+        }
 
     public static void cleanupAllFilesForVideo(Context ctx, String videoId, String localPath) {
         if (ctx == null || videoId == null) return;
@@ -230,15 +248,15 @@ public class DownloadService extends Service {
                 try {
                     if (part.startsWith("content://")) {
                         ctx.getContentResolver().delete(Uri.parse(part), null, null);
-                    } else {
+            } else {
                         File f = new File(part);
                         if (f.exists()) f.delete();
-                    }
-                } catch (Throwable ignored) {
-                }
-            }
         }
-        try {
+                } catch (Throwable ignored) {
+        }
+        }
+        }
+                try {
             File dir = new File(ctx.getExternalFilesDir(Environment.DIRECTORY_MOVIES), "KaiTube");
             String safeId = videoId.replaceAll("[^a-zA-Z0-9_-]", "_");
             String[] names = {
@@ -250,11 +268,11 @@ public class DownloadService extends Service {
             };
             for (String n : names) {
                 File f = new File(dir, n);
-                if (f.exists()) f.delete();
-            }
-        } catch (Throwable ignored) {
+                        if (f.exists()) f.delete();
         }
-    }
+                } catch (Throwable ignored) {
+        }
+        }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
@@ -270,7 +288,7 @@ public class DownloadService extends Service {
                     cached.status = KaiTubeModels.DownloadItem.STATUS_PAUSED;
                     KaiTubeDb.get(this).upsertDownload(cached);
                     postPausedNotification(cached);
-                }
+        }
                 return START_NOT_STICKY;
             } else if (ACTION_REMOVE.equals(act)) {
                 if (vid != null) {
@@ -280,13 +298,13 @@ public class DownloadService extends Service {
                     TASK_CACHE.remove(vid);
                     cleanupAllFilesForVideo(this, vid, null);
                     KaiTubeDb.get(this).deleteDownload(vid);
-                }
+        }
                 NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
                 if (nm != null) nm.cancel(NOTIF_ID);
                 if (ACTIVE_RUNS.isEmpty()) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE);
                     stopSelf();
-                }
+        }
                 return START_NOT_STICKY;
             } else if (ACTION_RESUME.equals(act)) {
                 KaiTubeModels.DownloadItem resumeTask = vid != null ? TASK_CACHE.get(vid) : null;
@@ -295,42 +313,42 @@ public class DownloadService extends Service {
                         if (vid.equals(d.videoId)) {
                             resumeTask = d;
                             break;
-                        }
-                    }
-                }
+        }
+        }
+        }
                 if (resumeTask != null) {
                     launchDownloadTask(resumeTask);
-                } else {
+            } else {
                     stopSelf();
-                }
+        }
                 return START_NOT_STICKY;
-            }
+        }
         }
 
         if (intent == null) {
             if (ACTIVE_RUNS.isEmpty()) stopSelf();
-            return START_NOT_STICKY;
+                return START_NOT_STICKY;
         }
         KaiTubeModels.DownloadItem task =
                 (KaiTubeModels.DownloadItem) intent.getSerializableExtra(EXTRA_TASK);
         if (task == null || task.videoId == null || task.videoId.isEmpty()) {
             if (ACTIVE_RUNS.isEmpty()) stopSelf();
-            return START_NOT_STICKY;
+                return START_NOT_STICKY;
         }
         launchDownloadTask(task);
-        return START_NOT_STICKY;
-    }
+                return START_NOT_STICKY;
+        }
 
     private void launchDownloadTask(final KaiTubeModels.DownloadItem task) {
         if (ThemeManager.isWifiOnlyDownloads(this) && !isOnWifi()) {
             task.status = KaiTubeModels.DownloadItem.STATUS_PAUSED;
             KaiTubeDb.get(this).upsertDownload(task);
             new Handler(Looper.getMainLooper()).post(new Runnable() {
-                @Override
+    @Override
                 public void run() {
                     Toast.makeText(DownloadService.this,
                             "Paused: Wi-Fi only downloads is ON in Settings", Toast.LENGTH_LONG).show();
-                }
+        }
             });
             if (ACTIVE_RUNS.isEmpty()) stopSelf();
             return;
@@ -351,7 +369,7 @@ public class DownloadService extends Service {
         }
         SESSION_COMPLETED_IDS.remove(task.videoId);
         task.status = KaiTubeModels.DownloadItem.STATUS_DOWNLOADING;
-        KaiTubeDb.get(this).upsertDownload(task);
+            KaiTubeDb.get(this).upsertDownload(task);
 
         LiveProgress lp = new LiveProgress();
         lp.downloadedBytes = task.downloadedBytes;
@@ -362,12 +380,12 @@ public class DownloadService extends Service {
         startFgNotification(task, "Connecting...", task.progressPercent(), task.totalBytes <= 0);
 
         jobPool.execute(new Runnable() {
-            @Override
-            public void run() {
+    @Override
+                public void run() {
                 runDownload(task, run);
-            }
-        });
-    }
+        }
+            });
+        }
 
     private void runDownload(final KaiTubeModels.DownloadItem task, final ActiveRun run) {
         File dir = new File(getExternalFilesDir(Environment.DIRECTORY_MOVIES), "KaiTube");
@@ -376,11 +394,11 @@ public class DownloadService extends Service {
         OkHttpClient client = getDownloadClient();
         final LiveProgress lp = LIVE_MAP.get(task.videoId);
 
-        try {
+                try {
             if (task.thumbnailUrl != null && !task.thumbnailUrl.isEmpty() && !THUMB_CACHE.containsKey(task.videoId)) {
                 Bitmap b = ImageLoader.loadBitmapSync(task.thumbnailUrl);
                 if (b != null) THUMB_CACHE.put(task.videoId, b);
-            }
+        }
 
             // Resolve fresh URLs if missing
             if ((task.videoStreamUrl == null || task.videoStreamUrl.isEmpty())
@@ -388,10 +406,10 @@ public class DownloadService extends Service {
                 if (lp != null) lp.stage = "Refreshing link...";
                 startFgNotification(task, "Refreshing link...", task.progressPercent(), true);
                 resolveFreshStreamUrls(task);
-            }
+        }
             if (task.videoStreamUrl == null || task.videoStreamUrl.isEmpty()) {
                 throw new IOException("Unable to resolve stream URL");
-            }
+        }
             if (run.cancelled.get()) throw new InterruptedException("Paused");
 
             boolean hasSeparateAudio = !task.audioOnly && task.audioStreamUrl != null && !task.audioStreamUrl.isEmpty();
@@ -401,24 +419,24 @@ public class DownloadService extends Service {
             if (videoSize == -403L && task.videoUrl != null && !task.videoUrl.isEmpty()) {
                 resolveFreshStreamUrls(task);
                 videoSize = probeFileSize(client, task.videoStreamUrl, run);
-            }
+        }
             if (run.cancelled.get()) throw new InterruptedException("Paused");
 
             long audioSize = 0L;
             if (hasSeparateAudio) {
                 audioSize = probeFileSize(client, task.audioStreamUrl, run);
                 if (audioSize == -403L && task.videoUrl != null && !task.videoUrl.isEmpty()) {
-                    resolveFreshStreamUrls(task);
-                    audioSize = probeFileSize(client, task.audioStreamUrl, run);
-                }
-            }
+                resolveFreshStreamUrls(task);
+                audioSize = probeFileSize(client, task.audioStreamUrl, run);
+        }
+        }
             if (run.cancelled.get()) throw new InterruptedException("Paused");
 
             final long combinedTotal = Math.max(0L, videoSize) + Math.max(0L, audioSize);
             if (combinedTotal > 0) {
                 task.totalBytes = combinedTotal;
                 if (lp != null) lp.totalBytes = combinedTotal;
-            }
+        }
 
             if (!hasSeparateAudio) {
                 String singleExt = task.audioOnly ? ((task.qualityLabel != null && task.qualityLabel.toLowerCase().contains("webm")) ? ".webm" : ".m4a") : ".mp4";
@@ -438,20 +456,20 @@ public class DownloadService extends Service {
                 if (lp != null) lp.stage = "Downloading video";
                 downloadParallel(client, task.videoStreamUrl, tmpVideo, vState, videoSize,
                         0L, combinedTotal, task, lp, run);
-                if (run.cancelled.get()) throw new InterruptedException("Paused");
+            if (run.cancelled.get()) throw new InterruptedException("Paused");
 
                 if (lp != null) lp.stage = "Downloading audio";
                 long videoCompletedOffset = Math.max(videoSize, tmpVideo.length());
                 downloadParallel(client, task.audioStreamUrl, tmpAudio, aState, audioSize,
                         videoCompletedOffset, combinedTotal, task, lp, run);
-                if (run.cancelled.get()) throw new InterruptedException("Paused");
+            if (run.cancelled.get()) throw new InterruptedException("Paused");
 
                 boolean useWebm = MediaMuxerHelper.shouldUseWebm(tmpVideo.getAbsolutePath(), tmpAudio.getAbsolutePath());
                 File finalOut = new File(dir, safeId + (useWebm ? ".webm" : ".mp4"));
-                if (lp != null) {
+        if (lp != null) {
                     lp.stage = useWebm ? "Muxing WebM..." : "Muxing MP4...";
-                    lp.speedBytesPerSec = 0;
-                }
+            lp.speedBytesPerSec = 0;
+        }
                 startFgNotification(task, useWebm ? "Muxing WebM..." : "Muxing MP4...", 99, false);
                 final String muxLabel = useWebm ? "Muxing WebM" : "Muxing MP4";
                 try {
@@ -460,17 +478,17 @@ public class DownloadService extends Service {
                             tmpAudio.getAbsolutePath(),
                             finalOut.getAbsolutePath(),
                             new MediaMuxerHelper.MuxProgressListener() {
-                                @Override
+    @Override
                                 public void onProgress(int pct, long bytesPerSec) {
-                                    if (lp != null) {
+        if (lp != null) {
                                         lp.stage = muxLabel + " " + pct + "%";
                                         lp.speedBytesPerSec = bytesPerSec;
                                         lp.downloadedBytes = (combinedTotal * pct) / 100L;
                                         lp.totalBytes = combinedTotal;
-                                    }
+        }
                                     startFgNotification(task, muxLabel + " " + pct + "% \u00B7 " + formatSpeed(bytesPerSec), pct, false);
-                                }
-                            });
+        }
+            });
                     tmpVideo.delete();
                     tmpAudio.delete();
                     task.localPath = finalOut.getAbsolutePath();
@@ -484,141 +502,141 @@ public class DownloadService extends Service {
                     tmpVideo.renameTo(keptV);
                     tmpAudio.renameTo(keptA);
                     task.localPath = keptV.getAbsolutePath() + "|" + keptA.getAbsolutePath();
-                }
+        }
                 if (vState.exists()) vState.delete();
                 if (aState.exists()) aState.delete();
-            }
+        }
 
             if (task.saveToPhoneStorage || task.audioOnly) {
                 // Phone Storage mode: save ONCE to public Movies/KaiTube or Music/KaiTube,
                 // delete private temp file, and keep hidden from KaiTube Downloads tab!
                 String publishedUri = publishToMediaStore(task);
                 if (publishedUri != null && !publishedUri.isEmpty()) {
-                    try {
+                try {
                         if (task.localPath != null && !task.localPath.contains("|") && !task.localPath.startsWith("content://")) {
                             new File(task.localPath).delete();
-                        }
-                    } catch (Throwable ignored) {
-                    }
+        }
+                } catch (Throwable ignored) {
+        }
                     task.localPath = publishedUri;
-                }
+        }
                 KaiTubeDb.get(this).deleteDownload(task.videoId);
             } else {
                 // In-App mode: save ONLY in app storage + KaiTube Downloads tab (zero phone gallery duplicate!)
                 task.status = KaiTubeModels.DownloadItem.STATUS_COMPLETED;
                 task.downloadedBytes = Math.max(task.totalBytes, combinedTotal);
                 task.speedBytesPerSec = 0;
-                KaiTubeDb.get(this).upsertDownload(task);
-            }
+            KaiTubeDb.get(this).upsertDownload(task);
+        }
 
-            task.status = KaiTubeModels.DownloadItem.STATUS_COMPLETED;
-            task.downloadedBytes = Math.max(task.totalBytes, combinedTotal);
-            task.speedBytesPerSec = 0;
+                task.status = KaiTubeModels.DownloadItem.STATUS_COMPLETED;
+                task.downloadedBytes = Math.max(task.totalBytes, combinedTotal);
+                task.speedBytesPerSec = 0;
             SESSION_COMPLETED_IDS.add(task.videoId);
-            if (lp != null) {
+        if (lp != null) {
                 lp.status = KaiTubeModels.DownloadItem.STATUS_COMPLETED;
-                lp.downloadedBytes = task.downloadedBytes;
+        lp.downloadedBytes = task.downloadedBytes;
                 lp.stage = "Completed";
-                lp.speedBytesPerSec = 0;
-            }
+            lp.speedBytesPerSec = 0;
+        }
             postCompletedNotification(task);
         } catch (InterruptedException ie) {
             if (!run.removed.get()) {
-                task.status = KaiTubeModels.DownloadItem.STATUS_PAUSED;
+            task.status = KaiTubeModels.DownloadItem.STATUS_PAUSED;
                 task.speedBytesPerSec = 0;
-                if (lp != null) {
-                    lp.status = KaiTubeModels.DownloadItem.STATUS_PAUSED;
-                    lp.stage = "Paused";
-                    lp.speedBytesPerSec = 0;
-                }
-                KaiTubeDb.get(this).upsertDownload(task);
+        if (lp != null) {
+            lp.status = KaiTubeModels.DownloadItem.STATUS_PAUSED;
+            lp.stage = "Paused";
+            lp.speedBytesPerSec = 0;
+        }
+            KaiTubeDb.get(this).upsertDownload(task);
                 postPausedNotification(task);
-            }
+        }
         } catch (Throwable t) {
             if (run.cancelled.get()) {
-                if (!run.removed.get()) {
-                    task.status = KaiTubeModels.DownloadItem.STATUS_PAUSED;
-                    task.speedBytesPerSec = 0;
-                    if (lp != null) {
-                        lp.status = KaiTubeModels.DownloadItem.STATUS_PAUSED;
-                        lp.stage = "Paused";
-                        lp.speedBytesPerSec = 0;
-                    }
-                    KaiTubeDb.get(this).upsertDownload(task);
-                    postPausedNotification(task);
-                }
+            if (!run.removed.get()) {
+            task.status = KaiTubeModels.DownloadItem.STATUS_PAUSED;
+                task.speedBytesPerSec = 0;
+        if (lp != null) {
+            lp.status = KaiTubeModels.DownloadItem.STATUS_PAUSED;
+            lp.stage = "Paused";
+            lp.speedBytesPerSec = 0;
+        }
+            KaiTubeDb.get(this).upsertDownload(task);
+                postPausedNotification(task);
+        }
             } else {
                 task.status = KaiTubeModels.DownloadItem.STATUS_FAILED;
                 task.speedBytesPerSec = 0;
-                if (lp != null) {
+        if (lp != null) {
                     lp.status = KaiTubeModels.DownloadItem.STATUS_FAILED;
                     lp.stage = "Failed";
-                    lp.speedBytesPerSec = 0;
-                }
-                KaiTubeDb.get(this).upsertDownload(task);
-            }
+            lp.speedBytesPerSec = 0;
+        }
+            KaiTubeDb.get(this).upsertDownload(task);
+        }
         } finally {
             ACTIVE_RUNS.remove(task.videoId, run);
             LIVE_MAP.remove(task.videoId);
             if (run.removed.get()) {
                 cleanupAllFilesForVideo(this, task.videoId, task.localPath);
-            }
-            if (ACTIVE_RUNS.isEmpty()) {
+        }
+                if (ACTIVE_RUNS.isEmpty()) {
                 if (task.status == KaiTubeModels.DownloadItem.STATUS_COMPLETED) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE);
-                    NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-                    if (nm != null) nm.cancel(NOTIF_ID);
-                }
-                stopSelf();
-            }
+                NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm != null) nm.cancel(NOTIF_ID);
         }
-    }
+                    stopSelf();
+        }
+        }
+        }
 
-    /**
+/**
      * KaiTube-style HEAD + Range 0-0 size probe with Accept-Encoding: identity.
      * Returns -403L if expired/forbidden.
-     */
+ */
     private long probeFileSize(OkHttpClient client, String url, ActiveRun run) {
         for (int attempt = 0; attempt < 3; attempt++) {
             if (run.cancelled.get()) return 0L;
-            try {
+                try {
                 Request headReq = new Request.Builder()
                         .url(url)
                         .header("User-Agent", UA)
                         .header("Accept-Encoding", "identity")
                         .head()
-                        .build();
+                    .build();
                 Call c1 = client.newCall(headReq);
                 run.registerCall(c1);
                 try {
                     Response r = c1.execute();
-                    try {
+                try {
                         if (r.code() == 403 || r.code() == 410) return -403L;
                         if (r.isSuccessful()) {
                             String cl = r.header("Content-Length");
                             if (cl != null) {
                                 long len = Long.parseLong(cl.trim());
                                 if (len > 0) return len;
-                            }
-                        }
-                    } finally {
+        }
+        }
+        } finally {
                         r.close();
-                    }
-                } finally {
+        }
+        } finally {
                     run.unregisterCall(c1);
-                }
+        }
 
                 Request rangeReq = new Request.Builder()
                         .url(url)
                         .header("User-Agent", UA)
                         .header("Accept-Encoding", "identity")
                         .header("Range", "bytes=0-0")
-                        .build();
+                    .build();
                 Call c2 = client.newCall(rangeReq);
                 run.registerCall(c2);
                 try {
                     Response r2 = c2.execute();
-                    try {
+                try {
                         if (r2.code() == 403 || r2.code() == 410) return -403L;
                         String cr = r2.header("Content-Range");
                         if (cr != null && cr.contains("/")) {
@@ -626,26 +644,26 @@ public class DownloadService extends Service {
                             if (!"*".equals(tot)) {
                                 long len = Long.parseLong(tot);
                                 if (len > 0) return len;
-                            }
-                        }
-                    } finally {
+        }
+        }
+        } finally {
                         r2.close();
-                    }
-                } finally {
+        }
+        } finally {
                     run.unregisterCall(c2);
-                }
-            } catch (Throwable ignored) {
-            }
+        }
+                } catch (Throwable ignored) {
+        }
         }
         return 0L;
-    }
+        }
 
-    /**
+/**
      * Exact Pure-Java port of KaiTube's ParallelDownloader:
      *  - 4MB chunks, 4 parallel workers, Accept-Encoding: identity, 5-retry backoff
      *  - Byte-exact per-chunk resume via .state file (synced every 512KB + on Pause)
      *  - Smooth EMA speed calculation (no jittery jumps)
-     */
+ */
     private void downloadParallel(final OkHttpClient client, final String url, final File out,
                                   final File stateFile, final long fileSize,
                                   final long baseOffsetBytes, final long combinedTotalBytes,
@@ -690,10 +708,10 @@ public class DownloadService extends Service {
 
         for (int w = 0; w < workers; w++) {
             chunkPool.execute(new Runnable() {
-                @Override
+    @Override
                 public void run() {
                     RandomAccessFile raf = null;
-                    try {
+                try {
                         raf = new RandomAccessFile(out, "rw");
                         byte[] buf = new byte[256 * 1024];
                         while (!run.cancelled.get() && firstErr.get() == null) {
@@ -703,35 +721,35 @@ public class DownloadService extends Service {
                             downloadSingleChunkWithRetry(client, url, raf, ch, chunks, stateFile,
                                     fileDownloaded, baseOffsetBytes, combinedTotalBytes,
                                     lastSampleBytes, lastSampleTime, smoothSpeed, task, lp, run, buf);
-                        }
-                    } catch (Throwable t) {
+        }
+        } catch (Throwable t) {
                         if (!run.cancelled.get()) {
                             firstErr.compareAndSet(null, t);
-                        }
-                    } finally {
+        }
+        } finally {
                         try { if (raf != null) raf.close(); } catch (Throwable ignored) {}
                         if (!run.removed.get()) saveChunkStates(stateFile, chunks);
                         latch.countDown();
-                    }
-                }
+        }
+        }
             });
         }
 
         latch.await();
-        if (!run.removed.get()) saveChunkStates(stateFile, chunks);
+                        if (!run.removed.get()) saveChunkStates(stateFile, chunks);
 
         long finalFileDone = 0L;
         for (ChunkState ch : chunks) finalFileDone += ch.bytesDownloaded;
         task.downloadedBytes = baseOffsetBytes + finalFileDone;
         if (lp != null) lp.downloadedBytes = task.downloadedBytes;
 
-        if (run.cancelled.get()) {
+            if (run.cancelled.get()) {
             throw new InterruptedException("Paused");
         }
         if (firstErr.get() != null) {
             throw new Exception(firstErr.get());
         }
-    }
+        }
 
     private void downloadSingleChunkWithRetry(OkHttpClient client, String url, RandomAccessFile raf,
                                               ChunkState ch, List<ChunkState> allChunks, File stateFile,
@@ -746,36 +764,36 @@ public class DownloadService extends Service {
             if (start > ch.endByte) {
                 ch.completed = true;
                 saveChunkStates(stateFile, allChunks);
-                return;
-            }
+            return;
+        }
             String reqUrl = url;
             Request.Builder rb = new Request.Builder()
-                    .header("User-Agent", UA)
+                        .header("User-Agent", UA)
                     .header("Accept-Encoding", "identity");
             if (reqUrl.contains("googlevideo.com")) {
                 String sep = reqUrl.contains("?") ? "&" : "?";
                 reqUrl = reqUrl + sep + "range=" + start + "-" + ch.endByte + "&rn=" + RN_SEQ.getAndIncrement();
             } else {
                 rb.header("Range", "bytes=" + start + "-" + ch.endByte);
-            }
+        }
             Request req = rb.url(reqUrl).build();
             Call call = client.newCall(req);
             run.registerCall(call);
-            try {
+                try {
                 Response resp = call.execute();
                 try {
                     if (resp.code() == 403 || resp.code() == 410) {
                         throw new IOException("HTTP " + resp.code());
-                    }
+        }
                     if (!resp.isSuccessful() || resp.body() == null) {
                         throw new IOException("HTTP " + resp.code());
-                    }
+        }
                     raf.seek(start);
                     InputStream is = resp.body().byteStream();
                     int n;
                     long sinceSave = 0L;
                     while ((n = is.read(buf)) > 0) {
-                        if (run.cancelled.get()) return;
+            if (run.cancelled.get()) return;
                         raf.write(buf, 0, n);
                         ch.bytesDownloaded += n;
                         sinceSave += n;
@@ -796,44 +814,44 @@ public class DownloadService extends Service {
 
                             task.downloadedBytes = overallDone;
                             task.speedBytesPerSec = ema;
-                            if (lp != null) {
+        if (lp != null) {
                                 lp.downloadedBytes = overallDone;
                                 lp.speedBytesPerSec = ema;
-                            }
+        }
                             int pct = combinedTotalBytes > 0
                                     ? (int) Math.min(99, (overallDone * 100L) / combinedTotalBytes) : 0;
                             startFgNotification(task, pct + "% \u00B7 " + formatSpeed(ema), pct, false);
-                        }
-                    }
+        }
+        }
                     if (!run.cancelled.get() && (ch.startByte + ch.bytesDownloaded) > ch.endByte) {
-                        ch.completed = true;
-                        saveChunkStates(stateFile, allChunks);
-                        return;
-                    }
-                } finally {
-                    resp.close();
-                }
-            } catch (Throwable t) {
+                ch.completed = true;
                 saveChunkStates(stateFile, allChunks);
-                if (run.cancelled.get()) return;
+            return;
+        }
+        } finally {
+                    resp.close();
+        }
+        } catch (Throwable t) {
+                saveChunkStates(stateFile, allChunks);
+            if (run.cancelled.get()) return;
                 if (attempt >= maxRetries - 1) {
                     throw (t instanceof Exception) ? (Exception) t : new Exception(t);
-                }
+        }
                 try {
                     Thread.sleep(Math.min(8000L, 1000L * (attempt + 1)));
-                } catch (InterruptedException ie) {
-                    return;
-                }
-            } finally {
-                run.unregisterCall(call);
-            }
+        } catch (InterruptedException ie) {
+            return;
         }
-    }
+        } finally {
+                run.unregisterCall(call);
+        }
+        }
+        }
 
     private List<ChunkState> loadOrCreateChunks(File stateFile, long fileSize) {
         List<ChunkState> loaded = new ArrayList<>();
         if (stateFile.exists()) {
-            try {
+                try {
                 byte[] data = new byte[(int) stateFile.length()];
                 FileInputStream fis = new FileInputStream(stateFile);
                 int n = fis.read(data);
@@ -851,14 +869,14 @@ public class DownloadService extends Service {
                             boolean done = "1".equals(p[4]);
                             if (en > maxEnd) maxEnd = en;
                             loaded.add(new ChunkState(idx, st, en, dl, done));
-                        }
-                    }
+        }
+        }
                     if (!loaded.isEmpty() && maxEnd == fileSize - 1L) {
                         return loaded;
-                    }
-                }
-            } catch (Throwable ignored) {
-            }
+        }
+        }
+                } catch (Throwable ignored) {
+        }
         }
         List<ChunkState> fresh = new ArrayList<>();
         long start = 0L;
@@ -870,28 +888,28 @@ public class DownloadService extends Service {
         }
         saveChunkStates(stateFile, fresh);
         return fresh;
-    }
+        }
 
     private synchronized void saveChunkStates(File stateFile, List<ChunkState> chunks) {
-        try {
+                try {
             StringBuilder sb = new StringBuilder();
-            for (ChunkState ch : chunks) {
+        for (ChunkState ch : chunks) {
                 sb.append(ch.index).append(':')
                         .append(ch.startByte).append(':')
                         .append(ch.endByte).append(':')
                         .append(ch.bytesDownloaded).append(':')
                         .append(ch.completed ? '1' : '0').append('\n');
-            }
+        }
             FileOutputStream fos = new FileOutputStream(stateFile, false);
             fos.write(sb.toString().getBytes("UTF-8"));
             fos.close();
-        } catch (Throwable ignored) {
+                } catch (Throwable ignored) {
         }
-    }
+        }
 
     private void cleanupTempFiles(String videoId) {
-        try {
-            File dir = new File(getExternalFilesDir(Environment.DIRECTORY_MOVIES), "KaiTube");
+                try {
+        File dir = new File(getExternalFilesDir(Environment.DIRECTORY_MOVIES), "KaiTube");
             String safeId = videoId.replaceAll("[^a-zA-Z0-9_-]", "_");
             String[] names = {
                     safeId + "_v.mp4", safeId + "_a.m4a",
@@ -899,29 +917,29 @@ public class DownloadService extends Service {
             };
             for (String n : names) {
                 File f = new File(dir, n);
-                if (f.exists()) f.delete();
-            }
-        } catch (Throwable ignored) {
+                        if (f.exists()) f.delete();
         }
-    }
+                } catch (Throwable ignored) {
+        }
+        }
 
     private void resolveFreshStreamUrls(final KaiTubeModels.DownloadItem task) {
         final CountDownLatch latch = new CountDownLatch(1);
         final AtomicReference<KaiTubeModels.StreamDetails> ref = new AtomicReference<>();
         YouTubeRepository.invalidateStreamCache(task.videoUrl);
         YouTubeRepository.fetchVideoDetails(task.videoUrl, new YouTubeRepository.Callback<KaiTubeModels.StreamDetails>() {
-            @Override
+    @Override
             public void onSuccess(KaiTubeModels.StreamDetails result) {
                 ref.set(result);
-                latch.countDown();
-            }
+                        latch.countDown();
+        }
 
-            @Override
+    @Override
             public void onError(String message) {
-                latch.countDown();
-            }
-        });
-        try {
+                        latch.countDown();
+        }
+            });
+                try {
             latch.await(20, TimeUnit.SECONDS);
         } catch (InterruptedException ignored) {
         }
@@ -931,30 +949,30 @@ public class DownloadService extends Service {
             if (d.bestAudioUrl != null && !d.bestAudioUrl.isEmpty()) {
                 task.videoStreamUrl = d.bestAudioUrl;
                 task.audioStreamUrl = "";
-                return;
-            }
+            return;
+        }
         }
         int targetH = 1080;
         if (task.qualityLabel != null) {
             String digits = task.qualityLabel.replaceAll("[^0-9]", "");
             if (!digits.isEmpty()) {
                 try { targetH = Integer.parseInt(digits); } catch (Throwable ignored) {}
-            }
+        }
         }
         KaiTubeModels.StreamFormat best = null;
         for (KaiTubeModels.StreamFormat f : d.formats) {
             if (f.audioOnly) continue;
             if (f.height <= targetH) {
                 best = f;
-                break;
-            }
+                            break;
+        }
         }
         if (best == null && !d.formats.isEmpty()) best = d.formats.get(0);
         if (best != null) {
             task.videoStreamUrl = best.url;
             task.audioStreamUrl = best.audioUrl != null ? best.audioUrl : "";
         }
-    }
+        }
 
     public static String formatSpeed(long bytesPerSec) {
         if (bytesPerSec <= 0) return "0 KB/s";
@@ -962,7 +980,7 @@ public class DownloadService extends Service {
             return String.format("%.1f MB/s", bytesPerSec / (1024.0 * 1024.0));
         }
         return String.format("%d KB/s", Math.max(1L, bytesPerSec / 1024L));
-    }
+        }
 
     private boolean isOnWifi() {
         ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
@@ -971,10 +989,10 @@ public class DownloadService extends Service {
         if (net == null) return false;
         NetworkCapabilities caps = cm.getNetworkCapabilities(net);
         return caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
-    }
+        }
 
     private void ensureDownloadChannel() {
-        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel ch = new NotificationChannel(
                     CHANNEL_ID, "KaiTube Downloads", NotificationManager.IMPORTANCE_DEFAULT);
@@ -983,7 +1001,7 @@ public class DownloadService extends Service {
             ch.enableVibration(false);
             nm.createNotificationChannel(ch);
         }
-    }
+        }
 
     private PendingIntent openDownloadsPendingIntent() {
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
@@ -991,7 +1009,7 @@ public class DownloadService extends Service {
         i.putExtra("open_tab", 2);
         i.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         return PendingIntent.getActivity(this, 502, i, flags);
-    }
+        }
 
     private void startFgNotification(KaiTubeModels.DownloadItem task, String text, int pct, boolean indeterminate) {
         ensureDownloadChannel();
@@ -1004,7 +1022,7 @@ public class DownloadService extends Service {
                 .setContentTitle(title)
                 .setContentText(text)
                 .setSubText(task != null && task.qualityLabel != null && !task.qualityLabel.isEmpty()
-                        ? ("KaiTube \u00B7 " + task.qualityLabel) : "KaiTube")
+                        ? task.qualityLabel : null)
                 .setContentIntent(openDownloadsPendingIntent())
                 .setProgress(100, Math.max(0, Math.min(100, pct)), indeterminate)
                 .setOngoing(true)
@@ -1028,14 +1046,14 @@ public class DownloadService extends Service {
         Notification notif = nb.build();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
-        } else {
+            } else {
             startForeground(NOTIF_ID, notif);
         }
-    }
+        }
 
     private void postPausedNotification(KaiTubeModels.DownloadItem task) {
         ensureDownloadChannel();
-        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null || task == null) return;
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
         int pct = task.progressPercent();
@@ -1046,8 +1064,8 @@ public class DownloadService extends Service {
                 ? PendingIntent.getForegroundService(this, 513, resumeI, flags)
                 : PendingIntent.getService(this, 513, resumeI, flags);
 
-        Intent cancelI = new Intent(this, DownloadService.class)
-                .setAction(ACTION_REMOVE).putExtra(EXTRA_VIDEO_ID, task.videoId);
+            Intent cancelI = new Intent(this, DownloadService.class)
+                    .setAction(ACTION_REMOVE).putExtra(EXTRA_VIDEO_ID, task.videoId);
         PendingIntent cancelPi = PendingIntent.getService(this, 514, cancelI, flags);
 
         Notification.Builder nb = new Notification.Builder(this, CHANNEL_ID)
@@ -1055,7 +1073,7 @@ public class DownloadService extends Service {
                 .setColor(ThemeManager.accent(this))
                 .setContentTitle(task.title != null ? task.title : "Download paused")
                 .setContentText("Paused \u00B7 " + pct + "%")
-                .setSubText("KaiTube")
+                .setSubText(task.qualityLabel != null && !task.qualityLabel.isEmpty() ? task.qualityLabel : null)
                 .setContentIntent(openDownloadsPendingIntent())
                 .setProgress(100, pct, false)
                 .setOngoing(false)
@@ -1063,15 +1081,15 @@ public class DownloadService extends Service {
                 .addAction(new Notification.Action.Builder(R.drawable.ic_play, "Resume", resumePi).build())
                 .addAction(new Notification.Action.Builder(R.drawable.ic_close, "Cancel", cancelPi).build());
 
-        Bitmap art = THUMB_CACHE.get(task.videoId);
-        if (art != null && !art.isRecycled()) nb.setLargeIcon(art);
+            Bitmap art = THUMB_CACHE.get(task.videoId);
+            if (art != null && !art.isRecycled()) nb.setLargeIcon(art);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_DETACH);
         nm.notify(NOTIF_ID, nb.build());
-    }
+        }
 
     private void postCompletedNotification(KaiTubeModels.DownloadItem task) {
         ensureDownloadChannel();
-        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null || task == null) return;
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
 
@@ -1080,7 +1098,7 @@ public class DownloadService extends Service {
             playI = new Intent(Intent.ACTION_VIEW);
             playI.setDataAndType(Uri.parse(task.localPath), task.audioOnly ? "audio/*" : "video/*");
             playI.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-        } else {
+            } else {
             playI = new Intent(this, PlayerActivity.class);
             playI.putExtra(PlayerActivity.EXTRA_LOCAL_DOWNLOAD, task);
         }
@@ -1094,29 +1112,29 @@ public class DownloadService extends Service {
                 .setColor(ThemeManager.accent(this))
                 .setContentTitle(task.title != null ? task.title : "Download complete")
                 .setContentText(savedLoc)
-                .setSubText("KaiTube")
+                .setSubText(task.qualityLabel != null && !task.qualityLabel.isEmpty() ? task.qualityLabel : null)
                 .setContentIntent(playPi)
                 .setAutoCancel(true)
                 .addAction(new Notification.Action.Builder(R.drawable.ic_play, "Play", playPi).build());
 
-        Bitmap art = THUMB_CACHE.get(task.videoId);
-        if (art != null && !art.isRecycled()) nb.setLargeIcon(art);
+            Bitmap art = THUMB_CACHE.get(task.videoId);
+            if (art != null && !art.isRecycled()) nb.setLargeIcon(art);
         nm.notify(DONE_NOTIF_BASE + Math.abs(task.videoId.hashCode() % 50), nb.build());
-    }
+        }
 
     @Override
     public IBinder onBind(Intent intent) {
         return null;
-    }
+        }
 
     private String publishToMediaStore(KaiTubeModels.DownloadItem task) {
         if (task == null || task.localPath == null || task.localPath.isEmpty()
                 || task.localPath.contains("|") || task.localPath.startsWith("content://")) {
-            return null;
+        return null;
         }
         File srcFile = new File(task.localPath);
         if (!srcFile.exists() || srcFile.length() == 0) return null;
-        try {
+                try {
             String cleanName = (task.title != null && !task.title.isEmpty() ? task.title : task.videoId)
                     .replaceAll("[^a-zA-Z0-9 _-]", "").trim();
             if (cleanName.length() > 55) cleanName = cleanName.substring(0, 55).trim();
@@ -1129,11 +1147,11 @@ public class DownloadService extends Service {
             ContentValues cv = new ContentValues();
             cv.put(MediaStore.MediaColumns.DISPLAY_NAME, cleanName + uniqueSuffix + ext);
             cv.put(MediaStore.MediaColumns.MIME_TYPE, mime);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 cv.put(MediaStore.MediaColumns.RELATIVE_PATH,
                         (task.audioOnly ? Environment.DIRECTORY_MUSIC : Environment.DIRECTORY_MOVIES) + "/KaiTube");
                 cv.put(MediaStore.MediaColumns.IS_PENDING, 1);
-            }
+        }
             Uri collection = task.audioOnly
                     ? MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
                     : MediaStore.Video.Media.EXTERNAL_CONTENT_URI;
@@ -1147,17 +1165,17 @@ public class DownloadService extends Service {
                     while ((n = fis.read(buf)) > 0) os.write(buf, 0, n);
                     os.flush();
                     os.close();
-                }
+        }
                 fis.close();
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     ContentValues doneCv = new ContentValues();
                     doneCv.put(MediaStore.MediaColumns.IS_PENDING, 0);
                     getContentResolver().update(dest, doneCv, null, null);
-                }
+        }
                 return dest.toString();
-            }
-        } catch (Throwable ignored) {
+        }
+                } catch (Throwable ignored) {
         }
         return null;
-    }
-}
+        }
+        }

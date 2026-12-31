@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.kaitube"
-    android:versionCode="56"
-    android:versionName="8.3.1">
+    android:versionCode="154"
+    android:versionName="8.35.0">
 
     <uses-sdk
         android:minSdkVersion="29"
@@ -15,6 +15,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="true"
@@ -24,14 +26,27 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/AppTheme"
-        android:usesCleartextTraffic="true">
+        android:usesCleartextTraffic="true"
+        android:extractNativeLibs="true">
 
         <activity
-            android:name=".MainActivity"
+            android:name="com.kaitube.MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
             android:exported="true"
             android:launchMode="singleTop"
-            android:theme="@style/AppTheme">
+            android:theme="@style/AppTheme" />
+
+        <!-- Dynamic Theme-Adaptive Launcher & Splash Screen Activities -->
+        <activity
+            android:name="com.kaitube.LauncherRed"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name"
+            android:launchMode="singleTop"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:theme="@style/AppTheme.SplashRed">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -39,12 +54,140 @@
         </activity>
 
         <activity
-            android:name=".OnboardingActivity"
+            android:name="com.kaitube.LauncherOcean"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_ocean"
+            android:label="@string/app_name"
+            android:launchMode="singleTop"
+            android:roundIcon="@mipmap/ic_launcher_ocean"
+            android:theme="@style/AppTheme.SplashOcean">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name="com.kaitube.LauncherEmerald"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_emerald"
+            android:label="@string/app_name"
+            android:launchMode="singleTop"
+            android:roundIcon="@mipmap/ic_launcher_emerald"
+            android:theme="@style/AppTheme.SplashEmerald">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name="com.kaitube.LauncherRoyal"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_royal"
+            android:label="@string/app_name"
+            android:launchMode="singleTop"
+            android:roundIcon="@mipmap/ic_launcher_royal"
+            android:theme="@style/AppTheme.SplashRoyal">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name="com.kaitube.LauncherAmber"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_amber"
+            android:label="@string/app_name"
+            android:launchMode="singleTop"
+            android:roundIcon="@mipmap/ic_launcher_amber"
+            android:theme="@style/AppTheme.SplashAmber">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name="com.kaitube.LauncherCyan"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_cyan"
+            android:label="@string/app_name"
+            android:launchMode="singleTop"
+            android:roundIcon="@mipmap/ic_launcher_cyan"
+            android:theme="@style/AppTheme.SplashCyan">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name="com.kaitube.LauncherRose"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_rose"
+            android:label="@string/app_name"
+            android:launchMode="singleTop"
+            android:roundIcon="@mipmap/ic_launcher_rose"
+            android:theme="@style/AppTheme.SplashRose">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name="com.kaitube.LauncherIncognito"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_incognito"
+            android:label="@string/app_name"
+            android:launchMode="singleTop"
+            android:roundIcon="@mipmap/ic_launcher_incognito"
+            android:theme="@style/AppTheme.SplashIncognito">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name="com.kaitube.LauncherAdaptive"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_adaptive"
+            android:label="@string/app_name"
+            android:launchMode="singleTop"
+            android:roundIcon="@mipmap/ic_launcher_adaptive"
+            android:theme="@style/AppTheme.SplashAdaptive">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name="com.kaitube.OnboardingActivity"
             android:exported="false"
             android:theme="@style/AppTheme" />
 
         <activity
-            android:name=".PlayerActivity"
+            android:name="com.kaitube.PlayerActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
             android:exported="true"
             android:launchMode="singleTask"
@@ -67,43 +210,114 @@
         </activity>
 
         <activity
-            android:name=".ChannelActivity"
+            android:name="com.kaitube.ChannelActivity"
             android:configChanges="orientation|screenSize|uiMode"
             android:exported="false"
             android:theme="@style/AppTheme" />
 
         <activity
-            android:name=".PlaylistActivity"
+            android:name="com.kaitube.MusicPlayerActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/AppTheme.MusicPlayerTranslucent" />
+
+        <activity
+            android:name="com.kaitube.MusicCollectionActivity"
             android:configChanges="orientation|screenSize|uiMode"
             android:exported="false"
             android:theme="@style/AppTheme" />
 
         <activity
-            android:name=".DownloadsActivity"
+            android:name="com.kaitube.MusicSettingsActivity"
             android:configChanges="orientation|screenSize|uiMode"
             android:exported="false"
             android:theme="@style/AppTheme" />
 
         <activity
-            android:name=".HistoryActivity"
+            android:name="com.kaitube.PlayerThemeStudioActivity"
             android:configChanges="orientation|screenSize|uiMode"
             android:exported="false"
             android:theme="@style/AppTheme" />
 
         <activity
-            android:name=".SettingsActivity"
+            android:name="com.kaitube.PlayerWallpaperEditorActivity"
+            android:configChanges="orientation|screenSize|uiMode"
+            android:exported="false"
+            android:theme="@style/AppTheme" />
+
+        <activity
+            android:name="com.kaitube.PlaylistActivity"
+            android:configChanges="orientation|screenSize|uiMode"
+            android:exported="false"
+            android:theme="@style/AppTheme" />
+
+        <activity
+            android:name="com.kaitube.DownloadsActivity"
+            android:configChanges="orientation|screenSize|uiMode"
+            android:exported="false"
+            android:theme="@style/AppTheme" />
+
+        <activity
+            android:name="com.kaitube.HistoryActivity"
+            android:configChanges="orientation|screenSize|uiMode"
+            android:exported="false"
+            android:theme="@style/AppTheme" />
+
+        <activity
+            android:name="com.kaitube.SettingsActivity"
             android:configChanges="orientation|screenSize|uiMode"
             android:exported="false"
             android:theme="@style/AppTheme" />
 
         <service
-            android:name=".PlaybackService"
+            android:name="com.kaitube.PlaybackService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
         <service
-            android:name=".DownloadService"
+            android:name="com.kaitube.DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <receiver
+            android:name="com.kaitube.LauncherIconSyncReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Home Screen Widget 1: Compact Now Playing Bar (4x1) -->
+        <receiver
+            android:name="com.kaitube.KaiTubeMusicWidget"
+            android:exported="true"
+            android:label="KaiTube Music">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.kaitube.WIDGET_PLAY_PAUSE" />
+                <action android:name="com.kaitube.WIDGET_NEXT" />
+                <action android:name="com.kaitube.WIDGET_PREV" />
+                <action android:name="com.kaitube.WIDGET_LIKE" />
+                <action android:name="com.kaitube.WIDGET_REPEAT" />
+                <action android:name="com.kaitube.WIDGET_SEEK" />
+                <action android:name="com.kaitube.WIDGET_SHUFFLE" />
+                <action android:name="com.kaitube.WIDGET_VOL_UP" />
+                <action android:name="com.kaitube.WIDGET_VOL_DOWN" />
+                <action android:name="com.kaitube.WIDGET_QUEUE_PLAY" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_music" />
+        </receiver>
+
+        <!-- Home Screen Widget 2: Flagship Studio Card (4x2) -->
+
+        <provider
+            android:name="com.kaitube.ApkUpdateProvider"
+            android:authorities="com.kaitube.apkupdateprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
     </application>
 </manifest>

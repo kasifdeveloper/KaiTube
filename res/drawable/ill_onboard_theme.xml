@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="240dp"
+    android:height="150dp"
+    android:viewportWidth="240"
+    android:viewportHeight="150">
+    <!-- Left Card: Light Beta Preview -->
+    <path
+        android:fillColor="#F4F4F8"
+        android:strokeColor="#30000000"
+        android:strokeWidth="1.2"
+        android:pathData="M24,34h62c6.6,0 12,5.4 12,12v68c0,6.6 -5.4,12 -12,12H24c-6.6,0 -12,-5.4 -12,-12V46C12,39.4 17.4,34 24,34z" />
+    <path
+        android:fillColor="#E2E2EA"
+        android:pathData="M22,48h66c2.2,0 4,1.8 4,4v28c0,2.2 -1.8,4 -4,4H22c-2.2,0 -4,-1.8 -4,-4V52C18,49.8 19.8,48 22,48z" />
+    <path
+        android:fillColor="#18181F"
+        android:pathData="M22,92h42c2,0 3.5,1.5 3.5,3.5S66,99 64,99H22c-2,0 -3.5,-1.5 -3.5,-3.5S20,92 22,92z" />
+    <path
+        android:fillColor="#9C9CA8"
+        android:pathData="M22,104h28c1.5,0 2.5,1 2.5,2.5S51.5,109 50,109H22c-1.5,0 -2.5,-1 -2.5,-2.5S20.5,104 22,104z" />
+
+    <!-- Right Card: OLED Dark Preview -->
+    <path
+        android:fillColor="#08080C"
+        android:strokeColor="#38FFFFFF"
+        android:strokeWidth="1.2"
+        android:pathData="M154,34h62c6.6,0 12,5.4 12,12v68c0,6.6 -5.4,12 -12,12h-62c-6.6,0 -12,-5.4 -12,-12V46C142,39.4 147.4,34 154,34z" />
+    <path
+        android:fillColor="#191922"
+        android:pathData="M152,48h66c2.2,0 4,1.8 4,4v28c0,2.2 -1.8,4 -4,4h-66c-2.2,0 -4,-1.8 -4,-4V52C148,49.8 149.8,48 152,48z" />
+    <path
+        android:fillColor="#FF2B3D"
+        android:pathData="M152,92h42c2,0 3.5,1.5 3.5,3.5S196,99 194,99h-42c-2,0 -3.5,-1.5 -3.5,-3.5S150,92 152,92z" />
+    <path
+        android:fillColor="#646474"
+        android:pathData="M152,104h30c1.5,0 2.5,1 2.5,2.5S183.5,109 182,109h-30c-1.5,0 -2.5,-1 -2.5,-2.5S150.5,104 152,104z" />
+
+    <!-- Center Hero Card: Adaptive Wallpaper Material You -->
+    <path
+        android:fillColor="#1C2333"
+        android:strokeColor="#7C9BFF"
+        android:strokeWidth="1.6"
+        android:pathData="M78,18h84c8.8,0 16,7.2 16,16v84c0,8.8 -7.2,16 -16,16H78c-8.8,0 -16,-7.2 -16,-16V34C62,25.2 69.2,18 78,18z" />
+    <!-- Wallpaper Mountain / Sun Motif inside Adaptive Card -->
+    <path
+        android:fillColor="#27324A"
+        android:pathData="M74,30h92c4.4,0 8,3.6 8,8v42c0,4.4 -3.6,8 -8,8H74c-4.4,0 -8,-3.6 -8,-8V38C66,33.6 69.6,30 74,30z" />
+    <path
+        android:fillColor="#7C9BFF"
+        android:pathData="M148,42a9,9 0 1,0 0,18a9,9 0 1,0 0,-18z" />
+    <path
+        android:fillColor="#4E6BD8"
+        android:pathData="M66,80 L102,52 L134,76 L152,64 L174,80 L174,82 C174,85.3 171.3,88 168,88 L72,88 C68.7,88 66,85.3 66,82 Z" />
+    <!-- Dynamic Swatch Dots -->
+    <path android:fillColor="#FF2B3D" android:pathData="M86,102a7,7 0 1,0 0,14a7,7 0 1,0 0,-14z" />
+    <path android:fillColor="#7C9BFF" android:pathData="M108,102a7,7 0 1,0 0,14a7,7 0 1,0 0,-14z" />
+    <path android:fillColor="#22C55E" android:pathData="M130,102a7,7 0 1,0 0,14a7,7 0 1,0 0,-14z" />
+    <path android:fillColor="#F59E0B" android:pathData="M152,102a7,7 0 1,0 0,14a7,7 0 1,0 0,-14z" />
+</vector>
